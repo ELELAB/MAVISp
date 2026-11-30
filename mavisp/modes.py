@@ -41,7 +41,7 @@ class MAVISpMode:
             if isinstance(pdb_id, str) and re.fullmatch(pattern, pdb_id):
                 return pdb_id
         elif structure_source in ("AFDB", "AF2", "AF3"):
-            if pdb_id is None or pdb_id == "":
+            if pdb_id is None or (isinstance(pdb_id, str) and pdb_id.casefold() in {"", "none"}):
                 return None
             expected = "an empty or omitted value"
         else:
