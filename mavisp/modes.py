@@ -93,7 +93,8 @@ class MAVISpSimpleMode(MAVISpMode):
         "AF3": "AlphaFold3 webserver",
         "AF2": "AlphaFold2 standalone",
         "PDB": "Experimental PDB structure",
-        "Mod": "Homology model (PDB template, reconstruction)"}
+        "Mod": "Homology model (PDB template, reconstruction)",
+        "AlphaFill": "AlphaFold model with cofactors added using AlphaFill"}
 
     allosigma_modes = { "CA-CA", "atomic_contacts"}
 
@@ -183,7 +184,7 @@ class MAVISpSimpleMode(MAVISpMode):
             else:
                 mavisp_criticals.append(MAVISpCriticalError(f"Invalid value for linker_design: {linker_design}. Must be True or False."))
 
-        if structure_source in ["PDB", "Mod"]:
+        if structure_source in ["PDB", "Mod", "AlphaFill"]:
             try:
                 pdb_id = metadata["pdb_id"]
             except KeyError:
@@ -278,7 +279,8 @@ class MAVISpEnsembleMode(MAVISpMode):
         "AF3": "AlphaFold3 webserver",
         "AF2": "AlphaFold2 standalone",
         "PDB": "Experimental PDB structure",
-        "Mod": "Homology model (PDB template, reconstruction)"}
+        "Mod": "Homology model (PDB template, reconstruction)",
+        "AlphaFill": "AlphaFold model with cofactors added using AlphaFill"}
 
     supported_cofactors = {"Zn2+", "Mg2+", "ADP", "ATP", "GDP", "GTP", "NADH", "NAD+", "FADH", "FAD+", "Ca2+", "Mn2+", "Fe2+", "Fe3+"}
 
@@ -384,7 +386,7 @@ class MAVISpEnsembleMode(MAVISpMode):
             else:
                 mavisp_criticals.append(MAVISpCriticalError(f"Invalid value for linker_design: {linker_design}. Must be True or False."))
 
-        if structure_source in ["PDB", "Mod"]:
+        if structure_source in ["PDB", "Mod", "AlphaFill"]:
             try:
                 pdb_id = metadata["pdb_id"]
             except KeyError:
