@@ -553,8 +553,10 @@ class AlloSigma(Method):
         filt = filt.explode('mutations')
         filt = filt.set_index('mutations')
 
-        # remove columns not be considered, if present
-        for c in ['n_mutations', 'avg_dG', 'index']:
+        mean = pd.to_numeric(filt.pop('avg_dG')) if 'avg_dG' in filt else None
+
+        # Keep summary columns separate from response residue energies.
+        for c in ['n_mutations', 'index']:
             if c in filt.columns:
                 filt = filt.drop(columns=c)
 
@@ -566,7 +568,7 @@ class AlloSigma(Method):
         if len(forbidden_cols) > 0:
             raise KeyError(f"column names {', '.join(forbidden_cols)} are not in the expected residue format")
 
-        return filt
+        return filt, mean
 
     def _parse_allosigma2_mutation_file(self, fname):
 
@@ -593,6 +595,7 @@ class AlloSigma(Method):
                         warning=[])
 
         allosigma2_data = []
+        consequence_labels = {}
 
         for dirname, allosigma2_files in allosigma2_domains.items():
 
@@ -629,15 +632,18 @@ class AlloSigma(Method):
                 if suffix not in available_suffixes:
                     available_suffixes.append(suffix)
 
+            mean_columns = []
+
             # parse each discovered suffix
             for suffix in available_suffixes:
-                data = {}
+                data = dict.fromkeys(self.directions)
+                means = {}
 
                 for direction in self.directions:
                     fname = f"filtered_{direction}_{suffix}.tsv"
                     if fname in allosigma2_files:
                         try:
-                            data[direction] = self._parse_allosigma2_energy_table(
+                            data[direction], means[direction] = self._parse_allosigma2_energy_table(
                                 os.path.join(allosigma2_dir, dirname, fname))
                         except Exception as e:
                             this_error = (
@@ -646,8 +652,6 @@ class AlloSigma(Method):
                             raise MAVISpMultipleError(
                                 warning=warnings,
                                 critical=[MAVISpCriticalError(this_error)])
-                    else:
-                        data[direction] = None
 
                 all_mut[suffix] = all_mut.apply(
                     self._process_allosigma2_tables,
@@ -656,17 +660,28 @@ class AlloSigma(Method):
                     cutoff=2,
                     axis=1)
 
-            all_mut = all_mut[["mutations", "allosigma-mode"] + available_suffixes]
+                consequence_labels[suffix] = self._get_dataset_label(suffix)
+                label = self.dataset_aliases.get(suffix, suffix.replace('_', ' '))
+                mean_column = f"AlloSigMA {self.version} average allosteric free energy (kcal/mol) - {label}"
+                mean_columns.append(mean_column)
+                all_mut[mean_column] = np.nan
+                for direction, mean in means.items():
+                    if mean is not None:
+                        selected = all_mut["allosigma-mode"].eq(direction.upper())
+                        all_mut.loc[selected, mean_column] = all_mut.loc[selected, "mutations"].map(mean)
+
+            all_mut = all_mut[["mutations", "allosigma-mode"] + available_suffixes + mean_columns]
             all_mut = all_mut.set_index("mutations")
             
             allosigma2_data.append(all_mut)
 
         out_data = pd.concat(allosigma2_data, axis=0)
 
-        rename_scheme = {suffix: self._get_dataset_label(suffix) for suffix in available_suffixes}
-        rename_scheme["allosigma-mode"] = f"AlloSigMA {self.version} mutation type"
+        consequence_labels["allosigma-mode"] = f"AlloSigMA {self.version} mutation type"
+        categorical = list(consequence_labels)
+        out_data[categorical] = out_data[categorical].fillna("-")
 
-        return out_data.rename(columns=rename_scheme).fillna("-"), warnings
+        return out_data.rename(columns=consequence_labels), warnings
 
 class RaSP(Method):
 
