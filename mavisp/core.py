@@ -116,17 +116,19 @@ class MAVISpFileSystem:
                 mavisp_criticals.append(MAVISpCriticalError("the mutation list was not available, readable or in the expected format"))
 
             try:
-                metadata, metadata_mavisp_criticals = mode.parse_metadata(self.data_dir, system)
+                metadata, metadata_mavisp_criticals, metadata_mavisp_warnings = mode.parse_metadata(self.data_dir, system)
             except IOError:
                 self.log.error("Couldn't parse metadata file")
                 metadata = {k : None for k in mode.supported_metadata}
                 metadata_mavisp_criticals = []
+                metadata_mavisp_warnings = []
 
             mavisp_criticals.extend(metadata_mavisp_criticals)
 
             metadata['system'] = system
             metadata['mutations'] = mutation_list
             metadata['mavisp_criticals'] = mavisp_criticals
+            metadata['metadata_warnings'] = metadata_mavisp_warnings
 
             df_list.append(metadata)
 
@@ -221,6 +223,7 @@ class MAVISpFileSystem:
 
                 mavisp_modules = defaultdict(lambda: None)
                 mavisp_warnings = defaultdict(list)
+                mavisp_warnings['metadata'].extend(r['metadata_warnings'])
                 mavisp_errors = defaultdict(list)
                 mavisp_criticals = r['mavisp_criticals']
 
@@ -330,6 +333,16 @@ class MAVISpFileSystem:
                 data['details_err'].append(list())
                 data['status'].append('critical')
                 continue
+
+            if r['warnings']['metadata']:
+                data['system'].append(r['system'])
+                data['module'].append('metadata')
+                data['status'].append('warning')
+                data['details_crit'].append([])
+                data['details_err'].append([])
+                data['details_warn'].append(
+                    [str(warning).strip()
+                     for warning in r['warnings']['metadata']])
 
             for this_m in self.supported_modes[mode_name].supported_modules:
                 data['system'].append(r['system'])
