@@ -2861,9 +2861,11 @@ class TransmembraneRegions(MavispModule):
             regions = []
             for interval in row["tm_regions"].split(";") if row["tm_regions"] else []:
                 match = re.fullmatch(r"([1-9][0-9]*)-([1-9][0-9]*)", interval.strip())
-                if match is None or int(match[1]) > int(match[2]):
+                if match is None:
                     raise ValueError(f"invalid transmembrane range {interval!r}")
-                start, end = int(match[1]), int(match[2])
+                start, end = map(int, match.groups())
+                if start > end:
+                    raise ValueError(f"invalid transmembrane range {interval!r}")
                 if regions and start <= regions[-1][1]:
                     raise ValueError(f"transmembrane ranges must be sorted and non-overlapping at {interval!r}")
                 regions.append((start, end))
@@ -2875,11 +2877,10 @@ class TransmembraneRegions(MavispModule):
                 warning=[], critical=[MAVISpCriticalError(f"{os.path.basename(filename)}: {detail}")]
             ) from exc
 
-        positions = [int(mutation[1:-1]) for mutation in mutations]
-        flags = [
-            any(start <= position <= end for start, end in regions)
-            for position in positions
-        ]
+        flags = []
+        for mutation in mutations:
+            position = int(mutation[1:-1])
+            flags.append(any(start <= position <= end for start, end in regions))
         self.data = pd.DataFrame({self.column: flags}, index=pd.Index(mutations, name="mutations"))
         self.metadata = {"reviewed": row["reviewed"]}
 
