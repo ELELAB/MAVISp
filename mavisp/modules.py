@@ -2872,9 +2872,12 @@ class TransmembraneRegions(MavispModule):
             if int(row["tm_helices"]) != len(regions) or (row["is_TM"] == "YES") != bool(regions):
                 raise ValueError("tm_helices and is_TM must agree with tm_regions")
         except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError) as exc:
-            detail = exc.strerror if isinstance(exc, OSError) else str(exc)
+            if isinstance(exc, OSError) and exc.filename:
+                detail = f"{os.path.basename(exc.filename)}: {exc.strerror}"
+            else:
+                detail = f"{os.path.basename(filename)}: {exc}"
             raise MAVISpMultipleError(
-                warning=[], critical=[MAVISpCriticalError(f"{os.path.basename(filename)}: {detail}")]
+                warning=[], critical=[MAVISpCriticalError(detail)]
             ) from exc
 
         flags = []
