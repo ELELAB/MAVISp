@@ -2130,6 +2130,14 @@ class AlphaFoldMetadata(MavispModule):
             if position in model_residues and residue not in model_residues[position]:
                 mismatches[position].add(residue)
 
+        outside = sorted({position for position, _ in requested_sites if position not in model_residues})
+        if outside:
+            examples = ', '.join(map(str, outside[:5]))
+            warnings.append(MAVISpWarningError(
+                f"{len(outside)} mutated position(s) are outside AlphaFold coverage in {af_file} "
+                f"(e.g. {examples}). AlphaFold annotations are unavailable at these positions."
+            ))
+
         if mismatches:
             examples = ', '.join(
                 f"{position} (mutation list {'/'.join(sorted(mismatches[position]))}, "
@@ -2154,13 +2162,7 @@ class AlphaFoldMetadata(MavispModule):
 
         self.data = afmd
 
-        outside = sorted({position for position, _ in requested_sites if position not in model_residues})
-        if outside:
-            examples = ', '.join(map(str, outside[:5]))
-            warnings.append(MAVISpWarningError(
-                f"{len(outside)} mutated position(s) are outside AlphaFold coverage in {af_file} "
-                f"(e.g. {examples}). AlphaFold annotations are unavailable at these positions."
-            ))
+        if warnings:
             raise MAVISpMultipleError(warning=warnings, critical=[])
 
 class DeMaSk(MavispModule):
