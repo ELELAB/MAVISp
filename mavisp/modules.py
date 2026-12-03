@@ -2863,17 +2863,21 @@ class TransmembraneRegions(MavispModule):
                 match = re.fullmatch(r"([1-9][0-9]*)-([1-9][0-9]*)", interval.strip())
                 if match is None or int(match[1]) > int(match[2]):
                     raise ValueError(f"invalid transmembrane range {interval!r}")
-                regions.append((int(match[1]), int(match[2])))
+                start, end = int(match[1]), int(match[2])
+                if regions and start <= regions[-1][1]:
+                    raise ValueError(f"transmembrane ranges must be sorted and non-overlapping at {interval!r}")
+                regions.append((start, end))
             if int(row["tm_helices"]) != len(regions) or (row["is_TM"] == "YES") != bool(regions):
                 raise ValueError("tm_helices and is_TM must agree with tm_regions")
         except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError) as exc:
+            detail = exc.strerror if isinstance(exc, OSError) else str(exc)
             raise MAVISpMultipleError(
-                warning=[], critical=[MAVISpCriticalError(f"{filename}: {exc}")]
+                warning=[], critical=[MAVISpCriticalError(f"{os.path.basename(filename)}: {detail}")]
             ) from exc
 
         positions = [int(mutation[1:-1]) for mutation in mutations]
         flags = [
-            "TRUE" if any(start <= position <= end for start, end in regions) else "FALSE"
+            any(start <= position <= end for start, end in regions)
             for position in positions
         ]
         self.data = pd.DataFrame({self.column: flags}, index=pd.Index(mutations, name="mutations"))
