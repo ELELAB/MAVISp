@@ -258,10 +258,16 @@ def main():
         log.error("Couldn't create the specified output directory; exiting...")
         exit(1)
 
-    for protein, interactions in interactomes.items():
+    for protein, (interactions, metadata) in interactomes.items():
         folder = out_path / "interactome" / protein
         folder.mkdir(parents=True, exist_ok=True)
         interactions.to_csv(folder / "interactions.csv", index=False)
+        metadata_path = folder / "metadata.yaml"
+        if metadata is not None:
+            with metadata_path.open("w") as handle:
+                yaml.safe_dump(metadata, handle, sort_keys=False)
+        else:
+            metadata_path.unlink(missing_ok=True)
 
     all_indexes = []
 
