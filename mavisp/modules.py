@@ -2122,15 +2122,16 @@ class AlphaFoldMetadata(MavispModule):
         afmd = afmd.rename(columns={'pLDDT'    : 'AlphaFold2 model pLDDT score',
                                     'secstruc' : 'AlphaFold2 model secondary structure'})
 
-        if not set(mutations).issubset(set(afmd.index)):
-            diff = set(mutations).difference(set(afmd.index))
-            warnings.append(MAVISpWarningError(f"The following mutations had a wild-type residue that did not correspond to the wild-type residue in the AF model: {diff}"))
+        unmatched = sorted(set(mutations).difference(afmd.index))
+        if unmatched:
+            this_error = (
+                f"The following mutations do not match the AlphaFold model sequence "
+                f"in {af_file}: {', '.join(unmatched)}"
+            )
+            raise MAVISpMultipleError(warning=warnings,
+                                      critical=[MAVISpCriticalError(this_error)])
 
         self.data = afmd
-
-        if len(warnings) > 0:
-            raise MAVISpMultipleError(warning=warnings,
-                                      critical=[])
 
 class DeMaSk(MavispModule):
 
