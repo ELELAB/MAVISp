@@ -18,6 +18,7 @@ import streamlit as st
 import base64
 import os
 import pandas as pd
+import yaml
 from fsspec.implementations.dirfs import DirFileSystem
 from fsspec.implementations.zip   import ZipFileSystem
 from pathlib import Path
@@ -341,5 +342,15 @@ def show_interactome(database_fs, protein):
         return
     with database_fs.open(path) as handle:
         interactions = pd.read_csv(handle)
+    metadata_path = f"interactome/{protein}/metadata.yaml"
+    sources = {}
+    if database_fs.exists(metadata_path):
+        with database_fs.open(metadata_path) as handle:
+            sources = yaml.safe_load(handle)["sources"]
     with st.expander("Interactome"):
+        for key, label in (("mentha", "Mentha"), ("string", "STRING")):
+            source = sources.get(key, {})
+            details = [f"{field.replace('_', ' ')} {source[field]}"
+                       for field in ("version", "snapshot_date") if field in source]
+            st.text(f"{label}: {', '.join(details) if details else 'Version not recorded'}")
         st.dataframe(interactions, hide_index=True)
