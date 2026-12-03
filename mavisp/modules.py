@@ -2113,6 +2113,29 @@ class AlphaFoldMetadata(MavispModule):
                                       critical=[MAVISpCriticalError(this_error)])
 
         afmd['resname'] = afmd.apply(lambda r: three_to_one[r['resname']], axis=1)
+        model_residues = defaultdict(set)
+        for position, residue in zip(afmd['resnum'], afmd['resname']):
+            model_residues[position].add(residue)
+
+        requested_sites = {(int(mut[1:-1]), mut[0]) for mut in mutations}
+        mismatches = defaultdict(set)
+        for position, residue in requested_sites:
+            if position in model_residues and residue not in model_residues[position]:
+                mismatches[position].add(residue)
+
+        if mismatches:
+            examples = ', '.join(
+                f"{position} (mutation list {'/'.join(sorted(mismatches[position]))}, "
+                f"model {'/'.join(sorted(model_residues[position]))})"
+                for position in sorted(mismatches)[:5]
+            )
+            this_error = (
+                f"Wild-type residues disagree at {len(mismatches)} site(s) in {af_file}. "
+                f"First affected sites: {examples}."
+            )
+            raise MAVISpMultipleError(warning=warnings,
+                                      critical=[MAVISpCriticalError(this_error)])
+
         nres = afmd.shape[0]
         afmd = afmd.iloc[np.arange(nres).repeat(len(three_to_one))]
         afmd['alt_aa'] = list(three_to_one.values()) * nres
@@ -2121,15 +2144,6 @@ class AlphaFoldMetadata(MavispModule):
         afmd = afmd[['pLDDT', 'secstruc']]
         afmd = afmd.rename(columns={'pLDDT'    : 'AlphaFold2 model pLDDT score',
                                     'secstruc' : 'AlphaFold2 model secondary structure'})
-
-        unmatched = sorted(set(mutations).difference(afmd.index))
-        if unmatched:
-            this_error = (
-                f"The following mutations do not match the AlphaFold model sequence "
-                f"in {af_file}: {', '.join(unmatched)}"
-            )
-            raise MAVISpMultipleError(warning=warnings,
-                                      critical=[MAVISpCriticalError(this_error)])
 
         self.data = afmd
 
