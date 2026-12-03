@@ -151,6 +151,17 @@ class MultiMethodMavispModule(MavispModule):
 
 class Stability(MultiMethodMavispModule):
 
+    @staticmethod
+    def _warn_missing_stability_mean(warnings, values, mutations, methods):
+        requested = values.reindex(pd.Index(mutations).unique())
+        missing = requested.index[requested.isna()]
+        if len(missing):
+            examples = ", ".join(missing[:5])
+            warnings.append(MAVISpWarningError(
+                f"Mean ({methods}) is unavailable for {len(missing)} of "
+                f"{len(requested)} requested mutations (e.g. {examples})."
+            ))
+
     module_dir = "stability"
     name = "stability"
     methods = {'foldx5'                      : MutateXStability(version="FoldX5"),
@@ -268,8 +279,9 @@ class Stability(MultiMethodMavispModule):
             foldetta_mean = f'Stability (Foldetta from FoldX and Rosetta, {unit})'
             model_data[foldetta_mean] = model_data[[foldx_header, rosetta_header]].mean(axis=1)
             model_data.loc[~both_valid, foldetta_mean] = pd.NA
-            if not both_valid.all():
-                warnings.append(MAVISpWarningError("Some rows are missing FoldX or Rosetta values for Foldetta Mean. NA assigned."))
+            self._warn_missing_stability_mean(
+                warnings, model_data[foldetta_mean], mutations, "FoldX, Rosetta"
+            )
             # Add classification column for Foldetta
         else:
             warnings.append(MAVISpWarningError("Foldetta Mean could not be calculated because FoldX or Rosetta column is missing."))
@@ -287,8 +299,9 @@ class Stability(MultiMethodMavispModule):
             foldxrasp_mean = f'Stability (Foldetta from FoldX and RaSP, {unit})'
             model_data[foldxrasp_mean] = model_data[[foldx_header, rasp_header]].mean(axis=1)
             model_data.loc[~both_valid, foldxrasp_mean] = pd.NA
-            if not both_valid.all():
-                warnings.append(MAVISpWarningError("Some rows are missing FoldX or RaSP values for Mean (FoldX, RaSP). NA assigned."))
+            self._warn_missing_stability_mean(
+                warnings, model_data[foldxrasp_mean], mutations, "FoldX, RaSP"
+            )
             # Add classification column for FoldX-RaSP mean
         else:
             warnings.append(MAVISpWarningError("Mean of FoldX and RaSP could not be calculated because FoldX or RaSP column is missing."))
@@ -483,8 +496,9 @@ class SimpleStability(Stability):
                 foldetta_mean = f'Stability (Foldetta from FoldX and Rosetta, {structure}, {unit})'
                 model_data[foldetta_mean] = model_data[[foldx_header, rosetta_header]].mean(axis=1)
                 model_data.loc[~both_valid, foldetta_mean] = pd.NA
-                if not both_valid.all():
-                    warnings.append(MAVISpWarningError("Some rows are missing FoldX or Rosetta values for Foldetta Mean. NA assigned."))
+                self._warn_missing_stability_mean(
+                    warnings, model_data[foldetta_mean], mutations, "FoldX, Rosetta"
+                )
                 # Add classification column for Foldetta
             else:
                 warnings.append(MAVISpWarningError("Foldetta Mean could not be calculated because FoldX or Rosetta column is missing."))
@@ -505,8 +519,9 @@ class SimpleStability(Stability):
                 foldxrasp_mean = f'Stability (Foldetta from FoldX and RaSP, {structure}, {unit})'
                 model_data[foldxrasp_mean] = model_data[[foldx_header, rasp_header]].mean(axis=1)
                 model_data.loc[~both_valid, foldxrasp_mean] = pd.NA
-                if not both_valid.all():
-                    warnings.append(MAVISpWarningError("Some rows are missing FoldX or RaSP values for Mean (FoldX, RaSP). NA assigned."))
+                self._warn_missing_stability_mean(
+                    warnings, model_data[foldxrasp_mean], mutations, "FoldX, RaSP"
+                )
                 # Add classification column for FoldX-RaSP mean
             else:
                 warnings.append(MAVISpWarningError("Mean of FoldX and RaSP could not be calculated because FoldX or RaSP column is missing."))
