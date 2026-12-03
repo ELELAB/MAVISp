@@ -2112,7 +2112,14 @@ class AlphaFoldMetadata(MavispModule):
             raise MAVISpMultipleError(warning=warnings,
                                       critical=[MAVISpCriticalError(this_error)])
 
-        afmd['resname'] = afmd.apply(lambda r: three_to_one[r['resname']], axis=1)
+        names = afmd['resname']
+        invalid = names[~names.isin(three_to_one)].fillna('<missing>')
+        if not invalid.empty:
+            unknown = ', '.join(sorted(set(invalid.astype(str))))
+            this_error = f"Unknown residue names in {af_file}: {unknown}"
+            raise MAVISpMultipleError(warning=warnings,
+                                      critical=[MAVISpCriticalError(this_error)])
+        afmd['resname'] = names.map(three_to_one)
         model_residues = defaultdict(set)
         for position, residue in zip(afmd['resnum'], afmd['resname']):
             model_residues[position].add(residue)
@@ -2146,6 +2153,15 @@ class AlphaFoldMetadata(MavispModule):
                                     'secstruc' : 'AlphaFold2 model secondary structure'})
 
         self.data = afmd
+
+        outside = sorted({position for position, _ in requested_sites if position not in model_residues})
+        if outside:
+            examples = ', '.join(map(str, outside[:5]))
+            warnings.append(MAVISpWarningError(
+                f"{len(outside)} mutated position(s) are outside AlphaFold coverage in {af_file} "
+                f"(e.g. {examples}). AlphaFold annotations are unavailable at these positions."
+            ))
+            raise MAVISpMultipleError(warning=warnings, critical=[])
 
 class DeMaSk(MavispModule):
 
