@@ -1,6 +1,7 @@
 """Read protein-level interactome annotations for the database export."""
 
 import pandas as pd
+import yaml
 
 COLUMNS = [
     "Target_Uniprot_AC", "Target_protein", "Interactor_UniProt_AC", "Interactor",
@@ -30,6 +31,23 @@ def read_interactions(path, protein, accessions):
     return table
 
 
+def read_source_metadata(path):
+    with path.open() as handle:
+        metadata = yaml.safe_load(handle)
+    if not isinstance(metadata, dict) or not isinstance(metadata.get("sources"), dict):
+        raise ValueError("expected a sources mapping")
+    for name in ("mentha", "string"):
+        if name not in metadata["sources"]:
+            continue
+        source = metadata["sources"][name]
+        if not isinstance(source, dict):
+            raise ValueError(f"sources.{name} must be a mapping")
+        for field in ("version", "snapshot_date"):
+            if field in source and (not isinstance(source[field], str) or not source[field].strip()):
+                raise ValueError(f"sources.{name}.{field} must be a non-empty quoted string")
+    return metadata
+
+
 def load_interactomes(data_dir, dataset_tables):
     """Load optional tables for selected proteins before database files are written."""
     accessions = {}
@@ -46,8 +64,11 @@ def load_interactomes(data_dir, dataset_tables):
         try:
             if len(expected) != 1:
                 raise ValueError("selected modes disagree on the target UniProt accession")
-            results[protein] = read_interactions(path, protein, expected)
-        except (OSError, ValueError) as exc:
+            interactions = read_interactions(path, protein, expected)
+            path = folder / "metadata.yaml"
+            metadata = read_source_metadata(path) if path.exists() else None
+            results[protein] = interactions, metadata
+        except (OSError, ValueError, yaml.YAMLError) as exc:
             detail = exc.strerror if isinstance(exc, OSError) else str(exc)
             errors.append(f"{path.relative_to(data_dir)}: {detail}")
     return results, errors
