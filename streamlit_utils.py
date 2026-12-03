@@ -332,3 +332,14 @@ def replace_boolean_col(df, col, dictionary={True : 'Yes', False : 'No'}):
         k, v = str(k), str(v)
         df[col] = df[col].replace(to_replace=k, value=v)
     return df
+
+
+def show_interactome(database_fs, protein):
+    """Show the same protein-level interactome in either variant mode."""
+    path = f"interactome/{protein}/interactions.csv"
+    if not database_fs.exists(path):
+        return
+    with database_fs.open(path) as handle:
+        interactions = pd.read_csv(handle)
+    with st.expander("Interactome"):
+        st.dataframe(interactions, hide_index=True)
