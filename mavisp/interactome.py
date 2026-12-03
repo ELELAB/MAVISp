@@ -11,7 +11,13 @@ COLUMNS = [
 
 
 def read_interactions(path, protein, accessions):
-    table = pd.read_csv(path, dtype=str, keep_default_na=False)
+    empty_error = "no interactions found. Omit the interactions module folder if there are no interactions."
+    try:
+        table = pd.read_csv(path, dtype=str, keep_default_na=False)
+    except pd.errors.EmptyDataError as exc:
+        raise ValueError(empty_error) from exc
+    if table.empty:
+        raise ValueError(empty_error)
     if set(table.columns) != set(COLUMNS):
         raise ValueError(f"expected columns {', '.join(COLUMNS)}")
     table = table[COLUMNS]
