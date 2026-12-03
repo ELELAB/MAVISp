@@ -18,6 +18,7 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 from mavisp.modules import *
+import re
 import yaml
 
 class MAVISpMode:
@@ -25,6 +26,32 @@ class MAVISpMode:
     name = None
     supported_modules = None
     supported_metadata = None
+
+    _pdb_accession = r"[1-9][A-Z0-9]{3}"
+    _pdb_id_rules = {
+        "PDB": (_pdb_accession, "an uppercase four-character PDB ID such as 3PTB"),
+        "Mod": (rf"{_pdb_accession}|AFDB|AF2|AF3", "an uppercase template PDB ID, AFDB, AF2, or AF3"),
+        "AlphaFill": (r"AFDB|AF2|AF3", "AFDB, AF2, or AF3"),
+    }
+
+    def _parse_pdb_id(self, metadata, structure_source, criticals):
+        pdb_id = metadata.get("pdb_id")
+        if structure_source in self._pdb_id_rules:
+            pattern, expected = self._pdb_id_rules[structure_source]
+            if isinstance(pdb_id, str) and re.fullmatch(pattern, pdb_id):
+                return pdb_id
+        elif structure_source in ("AFDB", "AF2", "AF3"):
+            if pdb_id is None or (isinstance(pdb_id, str) and pdb_id.casefold() in {"", "none"}):
+                return None
+            expected = "an empty or omitted value"
+        else:
+            return None
+
+        criticals.append(MAVISpCriticalError(
+            f"Invalid pdb_id {pdb_id!r} for structure_source {structure_source!r}. "
+            f"Expected {expected}."
+        ))
+        return None
 
     def _parse_metadata_file(self, data_dir, system, mode):
         log.info("parsing metadata file")
@@ -93,7 +120,8 @@ class MAVISpSimpleMode(MAVISpMode):
         "AF3": "AlphaFold3 webserver",
         "AF2": "AlphaFold2 standalone",
         "PDB": "Experimental PDB structure",
-        "Mod": "Homology model (PDB template, reconstruction)"}
+        "Mod": "Homology model (PDB template, reconstruction)",
+        "AlphaFill": "AlphaFold model with cofactors added using AlphaFill"}
 
     allosigma_modes = { "CA-CA", "atomic_contacts"}
 
@@ -183,18 +211,7 @@ class MAVISpSimpleMode(MAVISpMode):
             else:
                 mavisp_criticals.append(MAVISpCriticalError(f"Invalid value for linker_design: {linker_design}. Must be True or False."))
 
-        if structure_source in ["PDB", "Mod"]:
-            try:
-                pdb_id = metadata["pdb_id"]
-            except KeyError:
-                log.debug(f"'pdb_id' key missing for structure_source '{structure_source}'")
-                pdb_id = None
-            else:
-                if not pdb_id or str(pdb_id).strip().lower() == 'none':
-                    mavisp_criticals.append(MAVISpCriticalError(f"structure_source '{structure_source}' requires a non-empty 'pdb_id' field."))
-                    pdb_id = None
-
-            out_metadata["pdb_id"] = pdb_id
+        out_metadata["pdb_id"] = self._parse_pdb_id(metadata, structure_source, mavisp_criticals)
 
         if 'cofactors_in_structure' in metadata.keys():
             cofactors = metadata['cofactors_in_structure']
@@ -278,7 +295,8 @@ class MAVISpEnsembleMode(MAVISpMode):
         "AF3": "AlphaFold3 webserver",
         "AF2": "AlphaFold2 standalone",
         "PDB": "Experimental PDB structure",
-        "Mod": "Homology model (PDB template, reconstruction)"}
+        "Mod": "Homology model (PDB template, reconstruction)",
+        "AlphaFill": "AlphaFold model with cofactors added using AlphaFill"}
 
     supported_cofactors = {"Zn2+", "Mg2+", "ADP", "ATP", "GDP", "GTP", "NADH", "NAD+", "FADH", "FAD+", "Ca2+", "Mn2+", "Fe2+", "Fe3+"}
 
@@ -384,18 +402,7 @@ class MAVISpEnsembleMode(MAVISpMode):
             else:
                 mavisp_criticals.append(MAVISpCriticalError(f"Invalid value for linker_design: {linker_design}. Must be True or False."))
 
-        if structure_source in ["PDB", "Mod"]:
-            try:
-                pdb_id = metadata["pdb_id"]
-            except KeyError:
-                log.debug(f"'pdb_id' key missing for structure_source '{structure_source}'")
-                pdb_id = None
-            else:
-                if not pdb_id or str(pdb_id).strip().lower() == 'none':
-                    mavisp_criticals.append(MAVISpCriticalError(f"structure_source '{structure_source}' requires a non-empty 'pdb_id' field."))
-                    pdb_id = None
-
-            out_metadata["pdb_id"] = pdb_id
+        out_metadata["pdb_id"] = self._parse_pdb_id(metadata, structure_source, mavisp_criticals)
         
         if 'cofactors_in_structure' in metadata.keys():
             cofactors = metadata['cofactors_in_structure']
