@@ -76,6 +76,7 @@ class MAVISpSimpleMode(MAVISpMode):
                           LocalInteractionsDNA,
                           LocalInteractionsHomodimer,
                           FunctionalSites,
+                          TransmembraneRegions,
                           DisulfideBridges,
                           ClinVar,
                           AlphaFoldMetadata,
@@ -89,7 +90,7 @@ class MAVISpSimpleMode(MAVISpMode):
                           ExperimentalData ]
     module_order = ['cancermuts', 'pfam', 'ted', 'stability', 'efoldmine', 'local_interactions',
     'local_interactions_DNA', 'local_interactions_homodimers', 'sas', 'phosphorylation',
-    'denovo_phospho', 'long_range', 'functional_sites', 'disulfide_bridges', 'clinvar', 'alphafold',
+    'denovo_phospho', 'long_range', 'functional_sites', 'transmembrane_regions', 'disulfide_bridges', 'clinvar', 'alphafold',
     'demask', 'gemme', 'eve', 'alphamissense', 'popeve', 'splicing', 'experimental_data']
     supported_metadata = ['uniprot_ac', 'refseq_id', 'review_status', 'curators', 'gitbook_entry',
                           'stability_foldx_version',  'local_int_foldx_version', 'allosigma_distance_cutoff',
@@ -243,6 +244,7 @@ class MAVISpEnsembleMode(MAVISpMode):
                           EnsembleLocalInteractionsHomodimer,
                           EnsembleFunctionalDynamics,
                           FunctionalSites,
+                          TransmembraneRegions,
                           DisulfideBridges,
                           ClinVar,
                           AlphaFoldMetadata,
@@ -256,7 +258,7 @@ class MAVISpEnsembleMode(MAVISpMode):
                           ExperimentalData ]
     module_order = ['cancermuts', 'pfam', 'ted', 'stability', 'efoldmine', 'local_interactions', 'local_interactions_DNA',
     'local_interactions_homodimers', 'sas', 'phosphorylation', 'denovo_phospho', 'long_range',
-    'functional_dynamics', 'functional_sites', 'disulfide_bridges', 'clinvar', 'alphafold', 'demask',
+    'functional_dynamics', 'functional_sites', 'transmembrane_regions', 'disulfide_bridges', 'clinvar', 'alphafold', 'demask',
     'gemme', 'eve', 'alphamissense', 'popeve', 'splicing', 'experimental_data']
     name = 'ensemble_mode'
     supported_metadata = ['uniprot_ac', 'refseq_id', 'ensemble_sources', 'stability_foldx_version',

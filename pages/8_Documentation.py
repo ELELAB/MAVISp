@@ -975,6 +975,21 @@ data = [
       "`True` or `False`" )]
 st.dataframe(pd.DataFrame(data, columns=['Column', 'Description', 'Possible values']))
 
+st.subheader("Transmembrane Regions module")
+
+st.write("""This module annotates mutations by whether their mutation site
+falls within a potential transmembrane region. The information about
+which regions are considered transmembrane is obtained from the UniProt entry
+of the protein under study.""")
+
+data = [
+    ("In potential transmembrane region",
+     "Whether the wild-type residue lies within any annotated transmembrane range.",
+     "`True` or `False`"),
+]
+st.dataframe(pd.DataFrame(data, columns=['Column', 'Description', 'Possible values']))
+
+
 st.subheader("Disulfide Bridges module")
 
 st.write("""This module annotates whether mutations are predicted to have an effect
