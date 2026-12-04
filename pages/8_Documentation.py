@@ -977,15 +977,10 @@ st.dataframe(pd.DataFrame(data, columns=['Column', 'Description', 'Possible valu
 
 st.subheader("Transmembrane Regions module")
 
-st.write("""This optional module annotates mutations by whether their wild-type
-residue falls within a potential transmembrane region. In either simple or ensemble
-mode, place `tm_regions.csv` in the mode's `transmembrane_regions/` folder. The CSV
-contains one row with `protein_name`, `uniprot`, `tm_helices`, `tm_regions`, `is_TM`,
-and `reviewed`. Use inclusive residue ranges such as `57-77` and separate multiple
-ranges with semicolons. Ranges must be sorted and non-overlapping. Use `YES` or
-`NO` for `is_TM` and `reviewed`. For a known non-TM protein, set `is_TM` to `NO`,
-`tm_helices` to `0`, and leave `tm_regions` blank. If no annotation is available,
-omit the module folder and the output column will be absent.""")
+st.write("""This module annotates mutations by whether their mutation site
+falls within a potential transmembrane region. The information about
+which regions are considered transmembrane is obtained from the UniProt entry
+of the protein under study.""")
 
 data = [
     ("In potential transmembrane region",
