@@ -2841,44 +2841,48 @@ class TransmembraneRegions(MavispModule):
     name = "transmembrane_regions"
     column = "In potential transmembrane region"
 
+    @staticmethod
+    def _input_error(detail):
+        return MAVISpMultipleError(
+            warning=[], critical=[MAVISpCriticalError(f"tm_regions.csv: {detail}")]
+        )
+
     def ingest(self, mutations):
         folder = os.path.join(self.data_dir, self.module_dir)
         filename = os.path.join(folder, "tm_regions.csv")
         required = {"protein_name", "uniprot", "tm_helices", "tm_regions", "is_TM", "reviewed"}
         try:
             table = pd.read_csv(filename, dtype=str, keep_default_na=False)
-            if not required.issubset(table.columns) or len(table) != 1:
-                raise ValueError(f"expected one row with columns {', '.join(sorted(required))}")
-            row = table.iloc[0]
-            system = os.path.basename(os.path.dirname(os.path.normpath(self.data_dir)))
-            with open(os.path.join(self.data_dir, "metadata.yaml")) as handle:
-                metadata = yaml.safe_load(handle)
-            if row["protein_name"].casefold() != system.casefold() or row["uniprot"] != metadata["uniprot_ac"]:
-                raise ValueError(f"protein_name and uniprot must match {system} and {metadata['uniprot_ac']}")
-            if row["is_TM"] not in {"YES", "NO"} or row["reviewed"] not in {"YES", "NO"}:
-                raise ValueError("is_TM and reviewed must be YES or NO")
+        except (OSError, UnicodeError, pd.errors.ParserError, pd.errors.EmptyDataError) as exc:
+            detail = exc.strerror if isinstance(exc, OSError) else str(exc)
+            raise self._input_error(detail) from exc
 
-            regions = []
-            for interval in row["tm_regions"].split(";") if row["tm_regions"] else []:
-                match = re.fullmatch(r"([1-9][0-9]*)-([1-9][0-9]*)", interval.strip())
-                if match is None:
-                    raise ValueError(f"invalid transmembrane range {interval!r}")
-                start, end = map(int, match.groups())
-                if start > end:
-                    raise ValueError(f"invalid transmembrane range {interval!r}")
-                if regions and start <= regions[-1][1]:
-                    raise ValueError(f"transmembrane ranges must be sorted and non-overlapping at {interval!r}")
-                regions.append((start, end))
-            if int(row["tm_helices"]) != len(regions) or (row["is_TM"] == "YES") != bool(regions):
-                raise ValueError("tm_helices and is_TM must agree with tm_regions")
-        except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError) as exc:
-            if isinstance(exc, OSError) and exc.filename:
-                detail = f"{os.path.basename(exc.filename)}: {exc.strerror}"
-            else:
-                detail = f"{os.path.basename(filename)}: {exc}"
-            raise MAVISpMultipleError(
-                warning=[], critical=[MAVISpCriticalError(detail)]
-            ) from exc
+        if not required.issubset(table.columns) or len(table) != 1:
+            raise self._input_error(f"expected one row with columns {', '.join(sorted(required))}")
+        row = table.iloc[0]
+        if row["is_TM"] not in {"YES", "NO"} or row["reviewed"] not in {"YES", "NO"}:
+            raise self._input_error("is_TM and reviewed must be YES or NO")
+
+        try:
+            helix_count = int(row["tm_helices"])
+        except ValueError as exc:
+            raise self._input_error("tm_helices must be an integer") from exc
+
+        regions = []
+        for interval in row["tm_regions"].split(";") if row["tm_regions"] else []:
+            match = re.fullmatch(r"([1-9][0-9]*)-([1-9][0-9]*)", interval.strip())
+            if match is None:
+                raise self._input_error(f"invalid transmembrane range {interval!r}")
+            start, end = map(int, match.groups())
+            if start > end:
+                raise self._input_error(f"invalid transmembrane range {interval!r}")
+            if regions and start <= regions[-1][1]:
+                raise self._input_error(
+                    f"transmembrane ranges must be sorted and non-overlapping at {interval!r}"
+                )
+            regions.append((start, end))
+        if helix_count != len(regions) or (row["is_TM"] == "YES") != bool(regions):
+            raise self._input_error("tm_helices and is_TM must agree with tm_regions")
 
         flags = []
         for mutation in mutations:
