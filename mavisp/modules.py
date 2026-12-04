@@ -159,6 +159,25 @@ class Stability(MultiMethodMavispModule):
                'rasp'                        : RaSP(version='RaSP'),
                'thermompnn': ThermoMPNN(version='ThermoMPNN')}
 
+    @staticmethod
+    def _warn_missing_stability_mean(warnings, source_values, mutations, other_method):
+        requested = source_values.reindex(pd.Index(mutations).unique())
+        missing_inputs = requested.isna()
+        incomplete = requested.index[missing_inputs.any(axis=1)]
+        if len(incomplete):
+            foldx_missing, other_missing = missing_inputs.sum()
+            examples_by_site = {}
+            for mutation in incomplete:
+                examples_by_site.setdefault(mutation[:-1], mutation)
+                if len(examples_by_site) == 5:
+                    break
+            examples = ", ".join(examples_by_site.values())
+            warnings.append(MAVISpWarningError(
+                f"Mean (FoldX, {other_method}) is unavailable for {len(incomplete)} of "
+                f"{len(requested)} requested mutations: {other_method} missing for "
+                f"{other_missing}, FoldX missing for {foldx_missing} (e.g. {examples})."
+            ))
+
     def ingest(self, mutations):
 
         self.data = pd.DataFrame({'mutations' : mutations}).set_index('mutations')
@@ -268,8 +287,9 @@ class Stability(MultiMethodMavispModule):
             foldetta_mean = f'Stability (Foldetta from FoldX and Rosetta, {unit})'
             model_data[foldetta_mean] = model_data[[foldx_header, rosetta_header]].mean(axis=1)
             model_data.loc[~both_valid, foldetta_mean] = pd.NA
-            if not both_valid.all():
-                warnings.append(MAVISpWarningError("Some rows are missing FoldX or Rosetta values for Foldetta Mean. NA assigned."))
+            self._warn_missing_stability_mean(
+                warnings, model_data[[foldx_header, rosetta_header]], mutations, "Rosetta"
+            )
             # Add classification column for Foldetta
         else:
             warnings.append(MAVISpWarningError("Foldetta Mean could not be calculated because FoldX or Rosetta column is missing."))
@@ -287,8 +307,9 @@ class Stability(MultiMethodMavispModule):
             foldxrasp_mean = f'Stability (Foldetta from FoldX and RaSP, {unit})'
             model_data[foldxrasp_mean] = model_data[[foldx_header, rasp_header]].mean(axis=1)
             model_data.loc[~both_valid, foldxrasp_mean] = pd.NA
-            if not both_valid.all():
-                warnings.append(MAVISpWarningError("Some rows are missing FoldX or RaSP values for Mean (FoldX, RaSP). NA assigned."))
+            self._warn_missing_stability_mean(
+                warnings, model_data[[foldx_header, rasp_header]], mutations, "RaSP"
+            )
             # Add classification column for FoldX-RaSP mean
         else:
             warnings.append(MAVISpWarningError("Mean of FoldX and RaSP could not be calculated because FoldX or RaSP column is missing."))
@@ -483,8 +504,9 @@ class SimpleStability(Stability):
                 foldetta_mean = f'Stability (Foldetta from FoldX and Rosetta, {structure}, {unit})'
                 model_data[foldetta_mean] = model_data[[foldx_header, rosetta_header]].mean(axis=1)
                 model_data.loc[~both_valid, foldetta_mean] = pd.NA
-                if not both_valid.all():
-                    warnings.append(MAVISpWarningError("Some rows are missing FoldX or Rosetta values for Foldetta Mean. NA assigned."))
+                self._warn_missing_stability_mean(
+                    warnings, model_data[[foldx_header, rosetta_header]], mutations, "Rosetta"
+                )
                 # Add classification column for Foldetta
             else:
                 warnings.append(MAVISpWarningError("Foldetta Mean could not be calculated because FoldX or Rosetta column is missing."))
@@ -505,8 +527,9 @@ class SimpleStability(Stability):
                 foldxrasp_mean = f'Stability (Foldetta from FoldX and RaSP, {structure}, {unit})'
                 model_data[foldxrasp_mean] = model_data[[foldx_header, rasp_header]].mean(axis=1)
                 model_data.loc[~both_valid, foldxrasp_mean] = pd.NA
-                if not both_valid.all():
-                    warnings.append(MAVISpWarningError("Some rows are missing FoldX or RaSP values for Mean (FoldX, RaSP). NA assigned."))
+                self._warn_missing_stability_mean(
+                    warnings, model_data[[foldx_header, rasp_header]], mutations, "RaSP"
+                )
                 # Add classification column for FoldX-RaSP mean
             else:
                 warnings.append(MAVISpWarningError("Mean of FoldX and RaSP could not be calculated because FoldX or RaSP column is missing."))
