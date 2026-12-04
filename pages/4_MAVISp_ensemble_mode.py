@@ -179,6 +179,8 @@ with dataset:
                                  mime="text/csv",
                                  key='download-csv')
 
+show_interactome(database_fs, protein)
+
 with dotplots:
 
     this_dataset_table = this_dataset.copy()

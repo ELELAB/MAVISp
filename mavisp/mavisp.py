@@ -21,6 +21,7 @@ from tabulate import tabulate
 import pandas as pd
 import yaml
 from mavisp.core import MAVISpFileSystem
+from mavisp.interactome import load_interactomes
 from mavisp.utils import mutation_to_HGVSp
 from mavisp.error import MAVISpEmptySystemsError
 import logging as log
@@ -235,6 +236,11 @@ def main():
 
         print(details_text)
 
+    interactomes, interactome_errors = load_interactomes(in_path, mfs.dataset_tables)
+    for error in interactome_errors:
+        log.error("Interactome: %s", error)
+    all_modes_error_count += len(interactome_errors)
+
     if args.dry_run:
         log.info("Exiting without writing any file, as dry-run mode is active")
         exit()
@@ -251,6 +257,17 @@ def main():
     except PermissionError:
         log.error("Couldn't create the specified output directory; exiting...")
         exit(1)
+
+    for protein, (interactions, metadata) in interactomes.items():
+        folder = out_path / "interactome" / protein
+        folder.mkdir(parents=True, exist_ok=True)
+        interactions.to_csv(folder / "interactions.csv", index=False)
+        metadata_path = folder / "metadata.yaml"
+        if metadata is not None:
+            with metadata_path.open("w") as handle:
+                yaml.safe_dump(metadata, handle, sort_keys=False)
+        else:
+            metadata_path.unlink(missing_ok=True)
 
     all_indexes = []
 
