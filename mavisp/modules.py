@@ -2857,6 +2857,12 @@ class TransmembraneRegions(MavispModule):
             detail = exc.strerror if isinstance(exc, OSError) else str(exc)
             raise self._input_error(detail) from exc
 
+        aliases = {"PROTEIN": "protein_name", "UNIPROT": "uniprot"}
+        for alias, canonical in aliases.items():
+            if alias in table.columns and canonical in table.columns:
+                raise self._input_error(f"use either {alias} or {canonical}, not both")
+        table = table.rename(columns=aliases)
+
         if not required.issubset(table.columns) or len(table) != 1:
             raise self._input_error(f"expected one row with columns {', '.join(sorted(required))}")
         row = table.iloc[0]
