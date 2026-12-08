@@ -466,6 +466,26 @@ st.dataframe(pd.DataFrame(data, columns=['Value', 'Meaning']))
 
 st.write("""In addition, for RaSP and FoldX5 stability calculations performed in the ensemble mode, we support the calculation of proportion of """)
 
+st.subheader("Interactome")
+
+st.write("""When available, the Interactome panel shows the same protein-level table in simple and
+ensemble mode, with one row per interaction partner. It combines interaction evidence from Mentha
+and STRING with structural annotations from PDBminer. The panel shows the source version or snapshot
+date when it has been recorded.""")
+
+data = [
+    ("Target_Uniprot_AC", "UniProt accession of the selected protein."),
+    ("Target_protein", "Name or gene symbol of the selected protein."),
+    ("Interactor_UniProt_AC", "UniProt accession of the interaction partner."),
+    ("Interactor", "Name or gene symbol of the interaction partner."),
+    ("Mentha_score", "Mentha interaction score from 0 to 1. Empty if not reported."),
+    ("String_score", "STRING interaction score from 0 to 1. Empty if not reported."),
+    ("PPI_Structure", "Structure identifiers or model references associated with the interaction, when available."),
+    ("PDBminer_complexes_structure", "PDB identifiers from the PDBminer complex analysis, when available."),
+    ("PDBminer_structure", "PDB identifiers for protein complexes listed by PDBminer, when available."),
+]
+st.dataframe(pd.DataFrame(data, columns=["Column", "Description"]))
+
 st.subheader("Local interactions")
 
 st.write("""This module calculates the change of free energy of binding upon mutation
