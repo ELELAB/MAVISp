@@ -340,7 +340,9 @@ label. The following source values are case-sensitive.
 | `Mod-AF3` | MODELLER model based on an AlphaFold 3 template |
 | `AF3` | AlphaFold 3 |
 
-`PDB_ID` is the literal source category. The structure's individual PDB accession is a separate identifier.
+`PDB_ID` is the source category for experimental structures and is accepted as
+a folder suffix for legacy entries. For new entries, use the actual PDB
+accession in the folder name, for example `MDM2_2OCJ`.
 
 An experimental structure identifier can include a cofactor state using
 `<PDB ID>-<cofactor code>`. Its source category is
