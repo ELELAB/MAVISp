@@ -381,6 +381,10 @@ class SimpleStability(Stability):
         "AlphaFill": r"v4|v6|AF3|AF2",
     }
 
+    @staticmethod
+    def _visible_entries(names):
+        return [name for name in names if not name.startswith(".")]
+
     def _validate_folder_names(self, dataset_path):
         source, _, residue_range = os.path.basename(dataset_path).partition("_")
         def fail(path, detail):
@@ -397,10 +401,10 @@ class SimpleStability(Stability):
             fail(dataset_path, "Expected a source followed by residue ranges, for example AFDB_10-20_30-40.")
 
         source_path = os.path.join(dataset_path, source)
-        if os.listdir(dataset_path) != [source] or not os.path.isdir(source_path):
+        if self._visible_entries(os.listdir(dataset_path)) != [source] or not os.path.isdir(source_path):
             fail(dataset_path, f"Expected exactly one inner directory named {source!r}.")
 
-        models = os.listdir(source_path)
+        models = self._visible_entries(os.listdir(source_path))
         if not models:
             fail(source_path, "Expected at least one model directory.")
         pattern = rf"model_(?:{self._model_patterns[source]})"
@@ -416,7 +420,7 @@ class SimpleStability(Stability):
         warnings = []
 
         this_error = "Stability folder has to contain only 1 dataset"
-        tmp = os.listdir(os.path.join(self.data_dir, self.module_dir))
+        tmp = self._visible_entries(os.listdir(os.path.join(self.data_dir, self.module_dir)))
         if len(tmp) != 1:
             raise MAVISpMultipleError(warning=warnings,
                                       critical=[MAVISpCriticalError(this_error)])
@@ -428,11 +432,12 @@ class SimpleStability(Stability):
         tmp = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}'))
 
         # We loop over the methods
-        for method in tmp:
+        for method in self._visible_entries(tmp):
             # all_methods is a list of all the methods (Rosetta,FoldX,RaSP) in the folder, it is defined for every method (nmr, cabsflex...), so it is reset to an empty list and we can check if there are no duplicated methods (FoldX,Rosetta).
             all_methods = []
             models = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', method))
             model_data = pd.DataFrame({'mutations' : mutations}).set_index('mutations')
+            models = self._visible_entries(models)
             model_data_list = []
             column_meta = {}
         # check that:
@@ -441,10 +446,12 @@ class SimpleStability(Stability):
             for model in models:
                 method_dirs = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', method, model))
                 if not set(method_dirs).issubset(set(self.methods.keys())):
-                    this_error = f"One or more {self.name} methods are not supported"
-                    raise MAVISpMultipleError(warning=warnings,
-                                            critical=[MAVISpCriticalError(this_error)])
-                all_methods.extend(method_dirs)
+                    unsupported = set(self._visible_entries(method_dirs)).difference(self.methods)
+                    if unsupported:
+                        this_error = f"Unsupported {self.name} methods: {', '.join(sorted(unsupported))}"
+                        raise MAVISpMultipleError(warning=warnings,
+                                                  critical=[MAVISpCriticalError(this_error)])
+                all_methods.extend(self._visible_entries(method_dirs))
 
                 if len(all_methods) != len(set(all_methods)):
                                 this_error = f"Only using one single instance of any given method is supported"
@@ -453,6 +460,8 @@ class SimpleStability(Stability):
             for model in models:
                 method_dirs = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', method, model))
                 for method_dir in method_dirs:
+                    if method_dir.startswith("."):
+                        continue
                     parser = self.methods[method_dir]
                     method_path = os.path.join(
                         self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}',
