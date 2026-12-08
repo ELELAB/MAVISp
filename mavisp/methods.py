@@ -553,7 +553,7 @@ class AlloSigma(Method):
         filt = filt.explode('mutations')
         filt = filt.set_index('mutations')
 
-        mean = pd.to_numeric(filt.pop('avg_dG')) if 'avg_dG' in filt else None
+        mean = pd.to_numeric(filt.pop('avg_dG')).round(3) if 'avg_dG' in filt else None
 
         # Keep summary columns separate from response residue energies.
         for c in ['n_mutations', 'index']:
@@ -662,7 +662,7 @@ class AlloSigma(Method):
 
                 consequence_labels[suffix] = self._get_dataset_label(suffix)
                 label = self.dataset_aliases.get(suffix, suffix.replace('_', ' '))
-                mean_column = f"AlloSigMA {self.version} average allosteric free energy (kcal/mol) - {label}"
+                mean_column = f"AlloSigMA {self.version} mean Δg at affected residues (kcal/mol) - {label}"
                 mean_columns.append(mean_column)
                 all_mut[mean_column] = np.nan
                 for direction, mean in means.items():
