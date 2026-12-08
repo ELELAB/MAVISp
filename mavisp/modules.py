@@ -159,6 +159,56 @@ class Stability(MultiMethodMavispModule):
                'rasp'                        : RaSP(version='RaSP'),
                'thermompnn': ThermoMPNN(version='ThermoMPNN')}
 
+    def __init__(self, *args, check_residue_coverage=True, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.check_residue_coverage = check_residue_coverage
+
+    @staticmethod
+    def _declared_residues(residue_range, dataset_path):
+        positions = set()
+        for interval in residue_range.split('_'):
+            match = re.fullmatch(r'([0-9]+)-([0-9]+)', interval)
+            if match:
+                start, end = map(int, match.groups())
+                if start > 0 and end >= start:
+                    positions.update(range(start, end + 1))
+                    continue
+            raise MAVISpMultipleError(warning=[], critical=[MAVISpCriticalError(
+                f"Invalid stability residue range {interval!r} in {dataset_path}"
+            )])
+        return positions
+
+    @staticmethod
+    def _format_residue_ranges(positions):
+        ranges = []
+        for position in sorted(positions):
+            if ranges and position == ranges[-1][1] + 1:
+                ranges[-1][1] = position
+            else:
+                ranges.append([position, position])
+        return ', '.join(str(start) if start == end else f'{start}-{end}'
+                         for start, end in ranges)
+
+    @classmethod
+    def _validate_residue_coverage(cls, method, method_path, data, declared, warnings):
+        # Rosetta can also report position-only labels, such as G469.
+        suffix = r'[A-Za-z]?' if method.startswith('rosetta_') else r'[A-Za-z]'
+        observed = set()
+        for mutation in data.index:
+            match = re.fullmatch(r'[A-Za-z]([0-9]+)' + suffix, str(mutation).strip())
+            if match is None:
+                raise MAVISpMultipleError(warning=warnings, critical=[MAVISpCriticalError(
+                    f"Invalid stability mutation label {mutation!r} in {method_path}"
+                )])
+            observed.add(int(match[1]))
+
+        unexpected = observed - declared
+        if unexpected:
+            raise MAVISpMultipleError(warning=warnings, critical=[MAVISpCriticalError(
+                f"Stability residue coverage mismatch in {method_path} ({method}): "
+                f"out-of-range residues: {cls._format_residue_ranges(unexpected)}"
+            )])
+
     def ingest(self, mutations):
 
         self.data = pd.DataFrame({'mutations' : mutations}).set_index('mutations')
@@ -172,14 +222,17 @@ class Stability(MultiMethodMavispModule):
             raise MAVISpMultipleError(warning=warnings,
                                       critical=[MAVISpCriticalError(this_error)])
 
-        structure_ID, residue_range = tmp[0].split("_", maxsplit=1)
+        dataset_path = os.path.join(self.data_dir, self.module_dir, tmp[0])
+        residue_range = tmp[0].partition("_")[2]
+        declared = (self._declared_residues(residue_range, dataset_path)
+                    if self.check_residue_coverage else None)
 
         # tmp is equal to the list of methods
-        tmp = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}'))
+        tmp = os.listdir(dataset_path)
 
         # all_methods is a list of all the methods (Rosetta,FoldX,RaSP) in the folder, it is defined for every method (nmr, cabsflex...), so it is reset to an empty list and we can check if there are no duplicated methods (FoldX,Rosetta).
         all_methods = []
-        models = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}'))
+        models = os.listdir(dataset_path)
 
         model_data_stds = None
         model_data_list = []
@@ -189,7 +242,7 @@ class Stability(MultiMethodMavispModule):
         # all methods are supported
         # there are no duplicated methods (possible since they are in different model dirs)
         for model in models:
-            method_dirs = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', model))
+            method_dirs = os.listdir(os.path.join(dataset_path, model))
             if not set(method_dirs).issubset(set(self.methods.keys())):
                 this_error = f"One or more {self.name} methods are not supported"
                 raise MAVISpMultipleError(warning=warnings,
@@ -202,11 +255,14 @@ class Stability(MultiMethodMavispModule):
                                                     critical=[MAVISpCriticalError(this_error)])
 
         for model in models:
-            method_dirs = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', model))
+            method_dirs = os.listdir(os.path.join(dataset_path, model))
 
             for method_dir in method_dirs:
-                model_averages, model_stds, model_data_conf, this_warnings = self.methods[method_dir].parse(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', model, method_dir))
+                method_path = os.path.join(dataset_path, model, method_dir)
+                model_averages, model_stds, model_data_conf, this_warnings = self.methods[method_dir].parse(method_path)
                 warnings += this_warnings
+                if declared is not None:
+                    self._validate_residue_coverage(method_dir, method_path, model_averages, declared, warnings)
                 model_averages.columns = [ f"Stability ({self.methods[method_dir].version}, {self.methods[method_dir].unit})" ]
                 avg_col_name = model_averages.columns[0]
                 column_meta[avg_col_name] = { "version": self.methods[method_dir].version, "structure": model, "unit": self.methods[method_dir].unit, "std": False, }
@@ -381,16 +437,19 @@ class SimpleStability(Stability):
             raise MAVISpMultipleError(warning=warnings,
                                       critical=[MAVISpCriticalError(this_error)])
 
-        structure_ID, residue_range = tmp[0].split("_", maxsplit=1)
+        dataset_path = os.path.join(self.data_dir, self.module_dir, tmp[0])
+        residue_range = tmp[0].partition("_")[2]
+        declared = (self._declared_residues(residue_range, dataset_path)
+                    if self.check_residue_coverage else None)
 
         # tmp is equal to the list of methods
-        tmp = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}'))
+        tmp = os.listdir(dataset_path)
 
         # We loop over the methods
         for method in tmp:
             # all_methods is a list of all the methods (Rosetta,FoldX,RaSP) in the folder, it is defined for every method (nmr, cabsflex...), so it is reset to an empty list and we can check if there are no duplicated methods (FoldX,Rosetta).
             all_methods = []
-            models = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', method))
+            models = os.listdir(os.path.join(dataset_path, method))
             model_data = pd.DataFrame({'mutations' : mutations}).set_index('mutations')
             model_data_list = []
             column_meta = {}
@@ -398,7 +457,7 @@ class SimpleStability(Stability):
             # all methods are supported
             # there are no duplicated methods (possible since they are in different model dirs)
             for model in models:
-                method_dirs = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', method, model))
+                method_dirs = os.listdir(os.path.join(dataset_path, method, model))
                 if not set(method_dirs).issubset(set(self.methods.keys())):
                     this_error = f"One or more {self.name} methods are not supported"
                     raise MAVISpMultipleError(warning=warnings,
@@ -410,19 +469,18 @@ class SimpleStability(Stability):
                                 raise MAVISpMultipleError(warning=warnings,
                                                         critical=[MAVISpCriticalError(this_error)])
             for model in models:
-                method_dirs = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', method, model))
+                method_dirs = os.listdir(os.path.join(dataset_path, method, model))
                 for method_dir in method_dirs:
                     parser = self.methods[method_dir]
-                    method_path = os.path.join(
-                        self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}',
-                        method, model, method_dir,
-                    )
+                    method_path = os.path.join(dataset_path, method, model, method_dir)
                     if isinstance(parser, (MutateXStability, RaSP)):
                         result = parser.parse(method_path, warn_missing_conformations=False)
                     else:
                         result = parser.parse(method_path)
                     model_data, model_stds, _, this_warnings = result
                     warnings += this_warnings
+                    if declared is not None:
+                        self._validate_residue_coverage(method_dir, method_path, model_data, declared, warnings)
 
                     model_data.columns = [ f"Stability ({self.methods[method_dir].version}, {method}, {self.methods[method_dir].unit})" ]
                     main_col_name = model_data.columns[0]
@@ -543,6 +601,11 @@ class SimpleStability(Stability):
 class EnsembleStability(MavispMultiEnsembleModule, module_class=Stability):
     module_dir = "stability"
     name = "stability"
+
+    def __init__(self, *args, check_residue_coverage=True, **kwargs):
+        super().__init__(*args, **kwargs)
+        for ensemble in self.ensembles.values():
+            ensemble.check_residue_coverage = check_residue_coverage
 
 class LocalInteractions(MultiMethodMavispModule):
     module_dir = "local_interactions"

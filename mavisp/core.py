@@ -247,7 +247,13 @@ class MAVISpFileSystem:
                     if mod.module_dir in self._dir_list(self._tree[system][mode_name]):
                         try:
                             self.log.info(f"processing module {mod.name} for {system}, {mode_name}")
-                            this_module = mod(analysis_basepath)
+                            module_options = {}
+                            if issubclass(mod, (Stability, EnsembleStability)):
+                                # A shortened designed linker can change the construct's numbering.
+                                module_options["check_residue_coverage"] = not (
+                                    r.get("structure_source") == "Mod" and r.get("linker_design") is True
+                                )
+                            this_module = mod(analysis_basepath, **module_options)
                             this_module.ingest(mutations['mutation'].tolist())
 
                         except MAVISpMultipleError as e:
