@@ -25,7 +25,7 @@ import os
 from importlib.resources import as_file, files
 import pandas as pd
 from mavisp.methods import *
-from mavisp.utils import three_to_one, three_to_one_hgvsp
+from mavisp.utils import list_visible_entries, three_to_one, three_to_one_hgvsp
 from collections import defaultdict
 import logging as log
 import re
@@ -83,7 +83,7 @@ class MavispMultiEnsembleModule(MavispModule):
 
         self.ensembles = {}
 
-        ensembles = os.listdir(os.path.join(self.data_dir, self.module_dir))
+        ensembles = list_visible_entries(os.path.join(self.data_dir, self.module_dir))
 
         for ensemble in ensembles:
             base_module_dir = os.path.join(self.module_dir, ensemble)
@@ -139,7 +139,7 @@ class MultiMethodMavispModule(MavispModule):
 
         warnings = []
 
-        method_dirs = os.listdir(os.path.join(self.data_dir, self.module_dir))
+        method_dirs = list_visible_entries(os.path.join(self.data_dir, self.module_dir))
         method_dirs = [ d for d in method_dirs if os.path.isdir(os.path.join(self.data_dir, self.module_dir, d)) ]
 
         if not set(method_dirs).issubset(set(self.methods.keys())):

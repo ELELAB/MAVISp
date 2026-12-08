@@ -15,9 +15,12 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+from pathlib import Path
+
 import pandas as pd
 import numpy as np
 from mavisp.error import *
+from mavisp.utils import list_visible_entries
 import os
 import re
 
@@ -137,24 +140,34 @@ _interactor_folder_pattern = re.compile(
 )
 
 
+def _local_interaction_path(path):
+    parts = Path(path).parts
+    module_names = {"local_interactions", "local_interactions_DNA",
+                    "local_interactions_homodimers"}
+    for index, name in enumerate(parts):
+        if name in module_names:
+            return Path(*parts[index:])
+    return Path(path).name
+
+
 def _list_interactor_folders(dir_path):
-    entries = sorted(os.listdir(dir_path))
+    entries = sorted(list_visible_entries(dir_path))
     misplaced = [name for name in entries
                  if not os.path.isdir(os.path.join(dir_path, name))]
     if misplaced:
-        message = (f"Expected an interactor subfolder under {dir_path}. "
+        message = (f"Expected an interactor subfolder under {_local_interaction_path(dir_path)}. "
                    f"Move these entries into the appropriate interactor subfolder: "
                    f"{', '.join(misplaced)}")
         raise MAVISpMultipleError(critical=[MAVISpCriticalError(message)], warning=[])
     if not entries:
-        message = f"No interactor subfolders found under {dir_path}"
+        message = f"No interactor subfolders found under {_local_interaction_path(dir_path)}"
         raise MAVISpMultipleError(critical=[MAVISpCriticalError(message)], warning=[])
     invalid_sources = [name for name in entries
                        if not _interactor_folder_pattern.fullmatch(name)]
     if invalid_sources:
         allowed = ", ".join(INTERACTOR_STRUCTURE_SOURCES)
         cofactors = ", ".join(COFACTOR_METADATA_VALUES)
-        message = (f"Invalid or missing interactor_structure_source under {dir_path}: "
+        message = (f"Invalid or missing interactor_structure_source under {_local_interaction_path(dir_path)}: "
                    f"{', '.join(invalid_sources)}. Use <source> or <interactor>_<source>. "
                    f"Accepted sources: {allowed}, Mod-<PDB ID>[-<PDB ID>...], "
                    f"or <PDB ID>[-<cofactor code>]. Accepted cofactor codes: {cofactors}.")
@@ -253,11 +266,11 @@ class MutateXBinding(Method):
         for interactor in interactors:
 
             interactor_dir = os.path.join(dir_path, interactor)
-            mutatex_files = os.listdir(interactor_dir)
+            mutatex_files = list_visible_entries(interactor_dir)
 
             # expect energies.csv file per interactor
             if self.averages_filename not in mutatex_files:
-                this_error = f"energies.csv file not found in {interactor_dir}"
+                this_error = f"energies.csv file not found in {_local_interaction_path(interactor_dir)}"
                 raise MAVISpMultipleError(warning=warnings,
                                           critical=[MAVISpCriticalError(this_error)])
 
@@ -465,7 +478,7 @@ class RosettaDDGPredictionBinding(RosettaDDGPredictionStability):
         for interactor in interactors:
 
             interactor_dir = os.path.join(dir_path, interactor)
-            rosetta_files = os.listdir(interactor_dir)
+            rosetta_files = list_visible_entries(interactor_dir)
 
             # Identify the correct files
             agg_file = None
@@ -501,7 +514,7 @@ class RosettaDDGPredictionBinding(RosettaDDGPredictionStability):
                 mutation_data = None
                 for c, conformer_dir in enumerate(rosetta_files):
 
-                    conformer_files = os.listdir(os.path.join(interactor_dir, conformer_dir))
+                    conformer_files = list_visible_entries(os.path.join(interactor_dir, conformer_dir))
 
                     if len(conformer_files) != 1:
                         text = "only one file per conformer is supported for RosettaDDGPrediction"
@@ -522,7 +535,7 @@ class RosettaDDGPredictionBinding(RosettaDDGPredictionStability):
                                               f'{self.type} (Binding with {interactor}, {self.complex_status}, {self.version}, {self.unit}, st. dev.)' : mutation_data.std(axis=1)})
 
             else:
-                text = f"dataset {interactor_dir} did not contain an expected folder structure"
+                text = f"dataset {_local_interaction_path(interactor_dir)} did not contain an expected folder structure"
                 raise MAVISpMultipleError(critical=[MAVISpCriticalError(text)],
                                             warning=warnings)
 

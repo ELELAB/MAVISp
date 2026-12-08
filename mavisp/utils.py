@@ -14,6 +14,13 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+import os
+
+
+def list_visible_entries(directory):
+    return [name for name in os.listdir(directory) if not name.startswith(".")]
+
+
 three_to_one = { 'ALA' : 'A',
                  'CYS' : 'C',
                  'ASP' : 'D',
