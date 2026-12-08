@@ -19,6 +19,7 @@
 
 from mavisp.modules import *
 import re
+from mavisp.methods import COFACTOR_METADATA_VALUES, PDB_ACCESSION
 import yaml
 
 class MAVISpMode:
@@ -27,7 +28,7 @@ class MAVISpMode:
     supported_modules = None
     supported_metadata = None
 
-    _pdb_accession = r"[1-9][A-Z0-9]{3}"
+    _pdb_accession = PDB_ACCESSION
     _pdb_id_rules = {
         "PDB": (_pdb_accession, "an uppercase four-character PDB ID such as 3PTB"),
         "Mod": (rf"{_pdb_accession}|AFDB|AF2|AF3", "an uppercase template PDB ID, AFDB, AF2, or AF3"),
@@ -126,7 +127,7 @@ class MAVISpSimpleMode(MAVISpMode):
 
     allosigma_modes = { "CA-CA", "atomic_contacts"}
 
-    supported_cofactors = {"Zn2+", "Mg2+", "ADP", "ATP", "GDP", "GTP", "NADH", "NAD+", "FADH", "FAD+", "Ca2+", "Mn2+", "Fe2+", "Fe3+"}
+    supported_cofactors = set(COFACTOR_METADATA_VALUES.values())
 
     supported_foldx_versions = {'foldx5', 'foldx5.1', None}
 
@@ -300,7 +301,7 @@ class MAVISpEnsembleMode(MAVISpMode):
         "Mod": "Homology model (PDB template, reconstruction)",
         "AlphaFill": "AlphaFold model with cofactors added using AlphaFill"}
 
-    supported_cofactors = {"Zn2+", "Mg2+", "ADP", "ATP", "GDP", "GTP", "NADH", "NAD+", "FADH", "FAD+", "Ca2+", "Mn2+", "Fe2+", "Fe3+"}
+    supported_cofactors = set(COFACTOR_METADATA_VALUES.values())
 
     supported_foldx_versions = {'foldx5', 'foldx5.1', None}
 

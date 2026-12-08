@@ -117,6 +117,51 @@ class MutateXStability(Method):
 
         return averages_df, stds_df, conf_mutation_data, warnings
 
+INTERACTOR_STRUCTURE_SOURCES = (
+    "AFDB", "AFmulti", "AFmulti-Huri", "AFmulti-HuMAP",
+    "AFmulti-predictomes", "PDB_ID", "Mod", "Mod-AF2", "Mod-AFDB",
+    "Mod-AF3", "AF3",
+)
+COFACTOR_METADATA_VALUES = {
+    "ADP": "ADP", "ATP": "ATP", "GDP": "GDP", "GTP": "GTP",
+    "NADH": "NADH", "NAD+": "NAD+", "FADH": "FADH", "FAD+": "FAD+",
+    "ZN": "Zn2+", "MG": "Mg2+", "CA": "Ca2+", "MN": "Mn2+",
+    "FE2": "Fe2+", "FE3": "Fe3+",
+}
+PDB_ACCESSION = r"[1-9][A-Z0-9]{3}"
+_source_codes = "|".join(map(re.escape, INTERACTOR_STRUCTURE_SOURCES))
+_cofactor_codes = "|".join(map(re.escape, COFACTOR_METADATA_VALUES))
+_interactor_folder_pattern = re.compile(
+    rf"(?:[^/]+_)?(?:{_source_codes}|Mod(?:-{PDB_ACCESSION})+|"
+    rf"{PDB_ACCESSION}(?:-(?:{_cofactor_codes}))?)"
+)
+
+
+def _list_interactor_folders(dir_path):
+    entries = sorted(os.listdir(dir_path))
+    misplaced = [name for name in entries
+                 if not os.path.isdir(os.path.join(dir_path, name))]
+    if misplaced:
+        message = (f"Expected an interactor subfolder under {dir_path}. "
+                   f"Move these entries into the appropriate interactor subfolder: "
+                   f"{', '.join(misplaced)}")
+        raise MAVISpMultipleError(critical=[MAVISpCriticalError(message)], warning=[])
+    if not entries:
+        message = f"No interactor subfolders found under {dir_path}"
+        raise MAVISpMultipleError(critical=[MAVISpCriticalError(message)], warning=[])
+    invalid_sources = [name for name in entries
+                       if not _interactor_folder_pattern.fullmatch(name)]
+    if invalid_sources:
+        allowed = ", ".join(INTERACTOR_STRUCTURE_SOURCES)
+        cofactors = ", ".join(COFACTOR_METADATA_VALUES)
+        message = (f"Invalid or missing interactor_structure_source under {dir_path}: "
+                   f"{', '.join(invalid_sources)}. Use <source> or <interactor>_<source>. "
+                   f"Accepted sources: {allowed}, Mod-<PDB ID>[-<PDB ID>...], "
+                   f"or <PDB ID>[-<cofactor code>]. Accepted cofactor codes: {cofactors}.")
+        raise MAVISpMultipleError(critical=[MAVISpCriticalError(message)], warning=[])
+    return entries
+
+
 class MutateXBinding(Method):
     unit = "kcal/mol"
     type = "Local Int."
@@ -203,12 +248,7 @@ class MutateXBinding(Method):
         warnings = []
         all_data = None
 
-        interactors = os.listdir(dir_path) # list of subfolders in dir_path
-        self.interactors = interactors # store interactors in the instance variable
-
-        if len(interactors) == 0:
-            raise MAVISpMultipleError(critical=[MAVISpCriticalError("no interactor folders found")],
-                                      warning=warnings)
+        interactors = self.interactors = _list_interactor_folders(dir_path)
 
         for interactor in interactors:
 
@@ -418,12 +458,7 @@ class RosettaDDGPredictionBinding(RosettaDDGPredictionStability):
 
         warnings = []
 
-        interactors = os.listdir(dir_path)
-        self.interactors = interactors
-
-        if len(interactors) == 0:
-            raise MAVISpMultipleError(critical=[MAVISpCriticalError("no interactor folders found")],
-                                      warning=[])
+        interactors = self.interactors = _list_interactor_folders(dir_path)
 
         all_data = None
 
