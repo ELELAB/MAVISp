@@ -369,6 +369,46 @@ class Stability(MultiMethodMavispModule):
         return 'Uncertain'
 
 class SimpleStability(Stability):
+    # Keep these folder-name rules aligned with STRUCTURE_MODEL_RULES in
+    # MAVISp_automatization's Snakefile.
+    _pdb_id = r"[1-9][A-Z0-9]{3}"
+    _model_patterns = {
+        "AFDB": r"v[3-6]",
+        "AF2": r"AF2",
+        "AF3": r"AF3",
+        "PDB": _pdb_id,
+        "Mod": rf"{_pdb_id}|AFDB|AF2|AF3",
+        "AlphaFill": r"v4|v6|AF3|AF2",
+    }
+
+    def _validate_folder_names(self, dataset_path):
+        source, _, residue_range = os.path.basename(dataset_path).partition("_")
+        def fail(path, detail):
+            relative = os.path.relpath(path, self.data_dir)
+            raise MAVISpMultipleError(warning=[], critical=[MAVISpCriticalError(
+                f"Invalid simple-mode stability layout at {relative}. {detail}"
+            )])
+
+        if not os.path.isdir(dataset_path):
+            fail(dataset_path, "Expected a dataset directory.")
+        if source not in self._model_patterns:
+            fail(dataset_path, f"Expected a structure source from {', '.join(self._model_patterns)}.")
+        if not re.fullmatch(r"[1-9][0-9]*-[1-9][0-9]*(?:_[1-9][0-9]*-[1-9][0-9]*)*", residue_range):
+            fail(dataset_path, "Expected a source followed by residue ranges, for example AFDB_10-20_30-40.")
+
+        source_path = os.path.join(dataset_path, source)
+        if os.listdir(dataset_path) != [source] or not os.path.isdir(source_path):
+            fail(dataset_path, f"Expected exactly one inner directory named {source!r}.")
+
+        models = os.listdir(source_path)
+        if not models:
+            fail(source_path, "Expected at least one model directory.")
+        pattern = rf"model_(?:{self._model_patterns[source]})"
+        for model in models:
+            model_path = os.path.join(source_path, model)
+            if not os.path.isdir(model_path) or re.fullmatch(pattern, model) is None:
+                fail(model_path, f"Expected a model directory matching {pattern!r} for {source}.")
+
     def ingest(self, mutations):
 
         self.data = pd.DataFrame({'mutations' : mutations}).set_index('mutations')
@@ -380,6 +420,7 @@ class SimpleStability(Stability):
         if len(tmp) != 1:
             raise MAVISpMultipleError(warning=warnings,
                                       critical=[MAVISpCriticalError(this_error)])
+        self._validate_folder_names(os.path.join(self.data_dir, self.module_dir, tmp[0]))
 
         structure_ID, residue_range = tmp[0].split("_", maxsplit=1)
 
