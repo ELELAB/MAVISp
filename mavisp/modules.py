@@ -1238,11 +1238,10 @@ class Phosphorylation(MavispModule):
 
     module_dir = "phosphorylation"
     name = "phosphorylation"
-    expected_files = ['summary_stability.txt',
-                      'sasa.rsa',
+    expected_files = ['sasa.rsa',
                       'metatable.csv']
 
-    sasa_fname = expected_files[1]
+    sasa_fname = expected_files[0]
 
     allowed_ptms = ['s', 'p', 'y']
     allowed_ptm_muts = {'S' : 's',
@@ -1412,12 +1411,16 @@ class Phosphorylation(MavispModule):
             this_error = f"required file(s) not found"
             raise MAVISpMultipleError(warning=warnings,
                                       critical=[MAVISpCriticalError(this_error)])
-
+        stability_energies_available = True
         try:
             ddg_stability = pd.read_csv(os.path.join(self.data_dir, self.module_dir, 'summary_stability.txt'),
                 sep=r"\s+",
                 header=None,
                 names=['mutation', 'ddg_avg', 'ddg_std', 'ddg_min', 'ddg_max', 'idx'])
+        except FileNotFoundError:
+            warnings.append(MAVISpWarningError("no stability data found - changes in stability with phosphorylation will not be calculated"))
+            stability_energies_available = False
+            ddg_stability = pd.DataFrame(columns=['mutation', 'ddg_avg', 'ddg_std', 'ddg_min', 'ddg_max', 'idx'])
         except Exception as e:
             this_error = f"Exception {type(e).__name__} occurred when parsing the summary.txt file. Arguments:{e.args}"
             raise MAVISpMultipleError(warning=warnings,
@@ -1500,49 +1503,55 @@ class Phosphorylation(MavispModule):
         # join RSA data
         final_table = final_table.join(rsa_monomer, on='position')
 
-        # process DDG information
-        ddg_stability['ref'] = ddg_stability['mutation'].str[0]
-        ddg_stability['alt'] = ddg_stability['mutation'].str[-1]
-        ddg_stability['number'] = ddg_stability['mutation'].str[2:-1].astype(int)
-        ddg_stability['mutation'] = ddg_stability['ref'].astype(str) + ddg_stability['number'].astype(str) + ddg_stability['alt'].astype(str)
-
-        is_ptm_stability = ddg_stability.apply(lambda r: r['alt'].islower(), axis=1)
-        stability_ptm_muts    = ddg_stability[  is_ptm_stability]
-        stability_cancer_muts = ddg_stability[~ is_ptm_stability]
-
-        # process DDG phosphorylation information (stability)
-        if not set(stability_ptm_muts['alt']).issubset(set(self.allowed_ptms)):
-            warnings.append(MAVISpWarningError(f"in DDG summary files, some of the mutations were not to {', '.join(self.allowed_ptms)}. These will be filtered out."))
-            cancer_muts = cancer_muts[cancer_muts.apply(lambda r: r['alt'] in self.allowed_ptms)]
-
-        if not set(stability_ptm_muts.number.unique()).issubset(set(stability_cancer_muts.number.unique())):
-            this_error = f"in DDG summary files, some cancer mutations had no corresponding PTM mutation"
-            raise MAVISpMultipleError(warning=warnings,
-                                      critical=[MAVISpCriticalError(this_error)])
-
-        if not (stability_ptm_muts.apply(lambda r: self.allowed_ptm_muts[r['ref']] == r['alt'], axis=1)).all():
-            this_error = f"in DDG summary files, the wild type residue and the wild type residue upon PTM didn't correspond"
-            raise MAVISpMultipleError(warning=warnings,
-                                      critical=[MAVISpCriticalError(this_error)])
-
-        # further process DDG dataframes and join them to final table
-        stability_ptm_muts = stability_ptm_muts.set_index('number')
-        stability_ptm_muts = stability_ptm_muts[['ddg_avg']].rename(columns={'ddg_avg' : 'stability_ddg_ptm'})
-        final_table = final_table.join(stability_ptm_muts, on='position')
-
-        stability_cancer_muts = stability_cancer_muts[['mutation', 'ddg_avg']].rename(columns={'ddg_avg' : 'stability_ddg_mut'}).set_index('mutation')
-        final_table = final_table.join(stability_cancer_muts, on='mutation')
-
-        # calculate class for DDG values, stability and binding
-        final_table['cancer_mut_stab_class'] = final_table.apply(self._assign_ddg_class, ddg_col_name='stability_ddg_mut', axis=1)
-        final_table['ptm_stab_class']        = final_table.apply(self._assign_ddg_class, ddg_col_name='stability_ddg_ptm', axis=1)
-
         # generate final classification for each type
         final_table['regulation'] = final_table.apply(self._assign_regulation_class, axis=1)
-        final_table['stability'] = final_table.apply(self._assign_stability_class,
-                                                    mut_col_name='cancer_mut_stab_class',
-                                                    ptm_col_name='ptm_stab_class',
-                                                    axis=1)
+
+        # process DDG information
+        if stability_energies_available:
+            ddg_stability['ref'] = ddg_stability['mutation'].str[0]
+            ddg_stability['alt'] = ddg_stability['mutation'].str[-1]
+            ddg_stability['number'] = ddg_stability['mutation'].str[2:-1].astype(int)
+            ddg_stability['mutation'] = ddg_stability['ref'].astype(str) + ddg_stability['number'].astype(str) + ddg_stability['alt'].astype(str)
+
+            is_ptm_stability = ddg_stability.apply(lambda r: r['alt'].islower(), axis=1)
+            stability_ptm_muts    = ddg_stability[  is_ptm_stability]
+            stability_cancer_muts = ddg_stability[~ is_ptm_stability]
+
+            # process DDG phosphorylation information (stability)
+            if not set(stability_ptm_muts['alt']).issubset(set(self.allowed_ptms)):
+                warnings.append(MAVISpWarningError(f"in DDG summary files, some of the mutations were not to {', '.join(self.allowed_ptms)}. These will be filtered out."))
+                cancer_muts = cancer_muts[cancer_muts.apply(lambda r: r['alt'] in self.allowed_ptms)]
+
+            if not set(stability_ptm_muts.number.unique()).issubset(set(stability_cancer_muts.number.unique())):
+                this_error = f"in DDG summary files, some cancer mutations had no corresponding PTM mutation"
+                raise MAVISpMultipleError(warning=warnings,
+                                        critical=[MAVISpCriticalError(this_error)])
+
+            if not (stability_ptm_muts.apply(lambda r: self.allowed_ptm_muts[r['ref']] == r['alt'], axis=1)).all():
+                this_error = f"in DDG summary files, the wild type residue and the wild type residue upon PTM didn't correspond"
+                raise MAVISpMultipleError(warning=warnings,
+                                        critical=[MAVISpCriticalError(this_error)])
+
+            # further process DDG dataframes and join them to final table
+            stability_ptm_muts = stability_ptm_muts.set_index('number')
+            stability_ptm_muts = stability_ptm_muts[['ddg_avg']].rename(columns={'ddg_avg' : 'stability_ddg_ptm'})
+            final_table = final_table.join(stability_ptm_muts, on='position')
+
+            stability_cancer_muts = stability_cancer_muts[['mutation', 'ddg_avg']].rename(columns={'ddg_avg' : 'stability_ddg_mut'}).set_index('mutation')
+            final_table = final_table.join(stability_cancer_muts, on='mutation')
+
+            # calculate class for DDG values, stability and binding
+            final_table['cancer_mut_stab_class'] = final_table.apply(self._assign_ddg_class, ddg_col_name='stability_ddg_mut', axis=1)
+            final_table['ptm_stab_class']        = final_table.apply(self._assign_ddg_class, ddg_col_name='stability_ddg_ptm', axis=1)
+
+            final_table['stability'] = final_table.apply(self._assign_stability_class,
+                                                        mut_col_name='cancer_mut_stab_class',
+                                                        ptm_col_name='ptm_stab_class',
+                                                        axis=1)
+        else:
+            final_table['stability_ddg_ptm'] = pd.NA
+            final_table['stability'] = pd.NA      
+                                                      
         # binding and function: one set of columns per interactor
         cols = ['phosphorylation_site', 'site_in_slim', 'sas_sc_rel',
                 'stability_ddg_ptm', 'regulation', 'stability', 'acc_rel']
@@ -1577,11 +1586,6 @@ class Phosphorylation(MavispModule):
             ddg_binding['alt'] = ddg_binding['mutation'].str[-1]
             ddg_binding['number'] = ddg_binding['mutation'].str[2:-1].astype(int)
             ddg_binding['mutation'] = ddg_binding['ref'].astype(str) + ddg_binding['number'].astype(str) + ddg_binding['alt'].astype(str)
-
-            if ddg_stability.shape[0] != 0 and ddg_binding.shape[0] != 0 and not set(ddg_binding['mutation']).issubset(set(ddg_stability['mutation'])):
-                this_error = f"binding DDG summary for interactor {interactor} has mutations that are not in the stability DDG summary"
-                raise MAVISpMultipleError(warning=warnings,
-                                          critical=[MAVISpCriticalError(this_error)])
 
             is_ptm_binding = ddg_binding.apply(lambda r: r['alt'].islower(), axis=1)
             binding_ptm_muts    = ddg_binding[  is_ptm_binding]
@@ -1624,11 +1628,10 @@ class Phosphorylation(MavispModule):
 
 class TaccPhosphorylation(Phosphorylation):
 
-    expected_files = ['summary_stability.txt',
-                      'acc_REL.csv',
+    expected_files = ['acc_REL.csv',
                       'metatable.csv']
 
-    sasa_fname = expected_files[1]
+    sasa_fname = expected_files[0]
 
     def _parse_sas(self, fname):
 
