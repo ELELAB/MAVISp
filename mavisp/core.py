@@ -250,8 +250,11 @@ class MAVISpFileSystem:
                             module_options = {}
                             if issubclass(mod, (Stability, EnsembleStability)):
                                 # A shortened designed linker can change the construct's numbering.
+                                linker_design = r.get("linker_design")
                                 module_options["check_residue_coverage"] = not (
-                                    r.get("structure_source") == "Mod" and r.get("linker_design") is True
+                                    r.get("structure_source") == "Mod"
+                                    and isinstance(linker_design, (bool, np.bool_))
+                                    and bool(linker_design)
                                 )
                             this_module = mod(analysis_basepath, **module_options)
                             this_module.ingest(mutations['mutation'].tolist())

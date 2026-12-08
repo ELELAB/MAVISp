@@ -190,7 +190,7 @@ class Stability(MultiMethodMavispModule):
                          for start, end in ranges)
 
     @classmethod
-    def _validate_residue_coverage(cls, method, method_path, data, declared, warnings):
+    def _validate_residue_range(cls, method, method_path, data, declared, warnings):
         # Rosetta can also report position-only labels, such as G469.
         suffix = r'[A-Za-z]?' if method.startswith('rosetta_') else r'[A-Za-z]'
         observed = set()
@@ -205,7 +205,7 @@ class Stability(MultiMethodMavispModule):
         unexpected = observed - declared
         if unexpected:
             raise MAVISpMultipleError(warning=warnings, critical=[MAVISpCriticalError(
-                f"Stability residue coverage mismatch in {method_path} ({method}): "
+                f"Stability residue range mismatch in {method_path} ({method}): "
                 f"out-of-range residues: {cls._format_residue_ranges(unexpected)}"
             )])
 
@@ -224,7 +224,7 @@ class Stability(MultiMethodMavispModule):
 
         dataset_path = os.path.join(self.data_dir, self.module_dir, tmp[0])
         residue_range = tmp[0].partition("_")[2]
-        declared = (self._declared_residues(residue_range, dataset_path)
+        declared = (self._declared_residues(residue_range, os.path.relpath(dataset_path, self.data_dir))
                     if self.check_residue_coverage else None)
 
         # tmp is equal to the list of methods
@@ -262,7 +262,9 @@ class Stability(MultiMethodMavispModule):
                 model_averages, model_stds, model_data_conf, this_warnings = self.methods[method_dir].parse(method_path)
                 warnings += this_warnings
                 if declared is not None:
-                    self._validate_residue_coverage(method_dir, method_path, model_averages, declared, warnings)
+                    self._validate_residue_range(
+                        method_dir, os.path.relpath(method_path, self.data_dir), model_averages, declared, warnings
+                    )
                 model_averages.columns = [ f"Stability ({self.methods[method_dir].version}, {self.methods[method_dir].unit})" ]
                 avg_col_name = model_averages.columns[0]
                 column_meta[avg_col_name] = { "version": self.methods[method_dir].version, "structure": model, "unit": self.methods[method_dir].unit, "std": False, }
@@ -439,7 +441,7 @@ class SimpleStability(Stability):
 
         dataset_path = os.path.join(self.data_dir, self.module_dir, tmp[0])
         residue_range = tmp[0].partition("_")[2]
-        declared = (self._declared_residues(residue_range, dataset_path)
+        declared = (self._declared_residues(residue_range, os.path.relpath(dataset_path, self.data_dir))
                     if self.check_residue_coverage else None)
 
         # tmp is equal to the list of methods
@@ -480,7 +482,9 @@ class SimpleStability(Stability):
                     model_data, model_stds, _, this_warnings = result
                     warnings += this_warnings
                     if declared is not None:
-                        self._validate_residue_coverage(method_dir, method_path, model_data, declared, warnings)
+                        self._validate_residue_range(
+                            method_dir, os.path.relpath(method_path, self.data_dir), model_data, declared, warnings
+                        )
 
                     model_data.columns = [ f"Stability ({self.methods[method_dir].version}, {method}, {self.methods[method_dir].unit})" ]
                     main_col_name = model_data.columns[0]
