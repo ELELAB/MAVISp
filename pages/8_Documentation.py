@@ -723,7 +723,10 @@ data = [ ( "AlloSigMA 2 mutation type",
            "DOWN, UP or empty"),
          ( "AlloSigMA 2 predicted consequence - pockets and interfaces",
            "Classification for long range effects",
-           "see below") ]
+           "see below"),
+         ( "AlloSigMA 2 mean deltag at affected residues (kcal/mol) - pockets and interfaces",
+           "Mean value of allosteric free energy over filtered response sites",
+           "value, or empty if no mean was calculated") ]
 st.dataframe(pd.DataFrame(data, columns=['Column', 'Description', 'Possible values']))
 
 st.write("""The classification column can have the following values:""")
