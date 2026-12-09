@@ -662,7 +662,7 @@ class AlloSigma(Method):
 
                 consequence_labels[suffix] = self._get_dataset_label(suffix)
                 label = self.dataset_aliases.get(suffix, suffix.replace('_', ' '))
-                mean_column = f"AlloSigMA {self.version} mean Δg at affected residues (kcal/mol) - {label}"
+                mean_column = f"AlloSigMA {self.version} mean deltag at affected residues (kcal/mol) - {label}"
                 mean_columns.append(mean_column)
                 all_mut[mean_column] = np.nan
                 for direction, mean in means.items():
