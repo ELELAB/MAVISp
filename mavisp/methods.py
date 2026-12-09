@@ -663,7 +663,11 @@ class AlloSigma(Method):
 
         out_data = pd.concat(allosigma2_data, axis=0)
 
-        rename_scheme = {suffix: self._get_dataset_label(suffix) for suffix in available_suffixes}
+        rename_scheme = {
+            suffix: self._get_dataset_label(suffix)
+            for suffix in out_data.columns
+            if suffix != "allosigma-mode"
+        }
         rename_scheme["allosigma-mode"] = f"AlloSigMA {self.version} mutation type"
 
         return out_data.rename(columns=rename_scheme).fillna("-"), warnings
