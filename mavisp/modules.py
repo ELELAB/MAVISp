@@ -1520,7 +1520,7 @@ class Phosphorylation(MavispModule):
             # process DDG phosphorylation information (stability)
             if not set(stability_ptm_muts['alt']).issubset(set(self.allowed_ptms)):
                 warnings.append(MAVISpWarningError(f"in DDG summary files, some of the mutations were not to {', '.join(self.allowed_ptms)}. These will be filtered out."))
-                cancer_muts = cancer_muts[cancer_muts.apply(lambda r: r['alt'] in self.allowed_ptms)]
+                stability_ptm_muts = stability_ptm_muts[stability_ptm_muts.apply(lambda r: r['alt'] in self.allowed_ptms, axis=1)]
 
             if not set(stability_ptm_muts.number.unique()).issubset(set(stability_cancer_muts.number.unique())):
                 this_error = f"in DDG summary files, some cancer mutations had no corresponding PTM mutation"
@@ -1547,10 +1547,7 @@ class Phosphorylation(MavispModule):
             final_table['stability'] = final_table.apply(self._assign_stability_class,
                                                         mut_col_name='cancer_mut_stab_class',
                                                         ptm_col_name='ptm_stab_class',
-                                                        axis=1)
-        else:
-            final_table['stability_ddg_ptm'] = pd.NA
-            final_table['stability'] = pd.NA      
+                                                        axis=1)   
                                                       
         # binding and function: one set of columns per interactor
         cols = ['phosphorylation_site', 'site_in_slim', 'sas_sc_rel',
