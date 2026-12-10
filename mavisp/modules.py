@@ -126,6 +126,13 @@ class MultiMethodMavispModule(MavispModule):
 
         super().__init__(data_dir, module_dir)
 
+    def _check_method_directory(self, method_path, warnings):
+        with os.scandir(method_path) as entries:
+            if not any(not entry.name.startswith(".") for entry in entries):
+                relative_path = os.path.relpath(method_path, self.data_dir)
+                error = MAVISpCriticalError(f"Method directory is empty: {relative_path}")
+                raise MAVISpMultipleError(warning=warnings, critical=[error])
+
     def ingest(self, mutations, *, metadata=None):
 
         self.data = pd.DataFrame({'mutations' : mutations}).set_index('mutations')
@@ -141,7 +148,9 @@ class MultiMethodMavispModule(MavispModule):
                                       critical=[MAVISpCriticalError(this_error)])
 
         for method_dir in method_dirs:
-            data, this_warnings = self.methods[method_dir].parse(os.path.join(self.data_dir, self.module_dir, method_dir))
+            method_path = os.path.join(self.data_dir, self.module_dir, method_dir)
+            self._check_method_directory(method_path, warnings)
+            data, this_warnings = self.methods[method_dir].parse(method_path)
             self.data = self.data.join(data)
             warnings += this_warnings
 
@@ -262,6 +271,7 @@ class Stability(MultiMethodMavispModule):
 
             for method_dir in method_dirs:
                 method_path = os.path.join(dataset_path, model, method_dir)
+                self._check_method_directory(method_path, warnings)
                 model_averages, model_stds, model_data_conf, this_warnings = self.methods[method_dir].parse(method_path)
                 warnings += this_warnings
                 if declared is not None:
@@ -430,6 +440,50 @@ class Stability(MultiMethodMavispModule):
         return 'Uncertain'
 
 class SimpleStability(Stability):
+    # Keep these folder-name rules aligned with STRUCTURE_MODEL_RULES in
+    # MAVISp_automatization's Snakefile.
+    _pdb_id = r"[1-9][A-Z0-9]{3}"
+    _model_patterns = {
+        "AFDB": r"v[3-6]",
+        "AF2": r"AF2",
+        "AF3": r"AF3",
+        "PDB": _pdb_id,
+        "Mod": rf"{_pdb_id}|AFDB|AF2|AF3",
+        "AlphaFill": r"v4|v6|AF3|AF2",
+    }
+
+    @staticmethod
+    def _visible_entries(names):
+        return [name for name in names if not name.startswith(".")]
+
+    def _validate_folder_names(self, dataset_path):
+        source, _, residue_range = os.path.basename(dataset_path).partition("_")
+        def fail(path, detail):
+            relative = os.path.relpath(path, self.data_dir)
+            raise MAVISpMultipleError(warning=[], critical=[MAVISpCriticalError(
+                f"Invalid simple-mode stability layout at {relative}. {detail}"
+            )])
+
+        if not os.path.isdir(dataset_path):
+            fail(dataset_path, "Expected a dataset directory.")
+        if source not in self._model_patterns:
+            fail(dataset_path, f"Expected a structure source from {', '.join(self._model_patterns)}.")
+        if not re.fullmatch(r"[1-9][0-9]*-[1-9][0-9]*(?:_[1-9][0-9]*-[1-9][0-9]*)*", residue_range):
+            fail(dataset_path, "Expected a source followed by residue ranges, for example AFDB_10-20_30-40.")
+
+        source_path = os.path.join(dataset_path, source)
+        if self._visible_entries(os.listdir(dataset_path)) != [source] or not os.path.isdir(source_path):
+            fail(dataset_path, f"Expected exactly one inner directory named {source!r}.")
+
+        models = self._visible_entries(os.listdir(source_path))
+        if not models:
+            fail(source_path, "Expected at least one model directory.")
+        pattern = rf"model_(?:{self._model_patterns[source]})"
+        for model in models:
+            model_path = os.path.join(source_path, model)
+            if not os.path.isdir(model_path) or re.fullmatch(pattern, model) is None:
+                fail(model_path, f"Expected a model directory matching {pattern!r} for {source}.")
+
     def ingest(self, mutations, *, metadata=None):
 
         self.data = pd.DataFrame({'mutations' : mutations}).set_index('mutations')
@@ -437,10 +491,11 @@ class SimpleStability(Stability):
         warnings = []
 
         this_error = "Stability folder has to contain only 1 dataset"
-        tmp = os.listdir(os.path.join(self.data_dir, self.module_dir))
+        tmp = self._visible_entries(os.listdir(os.path.join(self.data_dir, self.module_dir)))
         if len(tmp) != 1:
             raise MAVISpMultipleError(warning=warnings,
                                       critical=[MAVISpCriticalError(this_error)])
+        self._validate_folder_names(os.path.join(self.data_dir, self.module_dir, tmp[0]))
 
         dataset_path = os.path.join(self.data_dir, self.module_dir, tmp[0])
         residue_range = tmp[0].partition("_")[2]
@@ -451,11 +506,12 @@ class SimpleStability(Stability):
         tmp = os.listdir(dataset_path)
 
         # We loop over the methods
-        for method in tmp:
+        for method in self._visible_entries(tmp):
             # all_methods is a list of all the methods (Rosetta,FoldX,RaSP) in the folder, it is defined for every method (nmr, cabsflex...), so it is reset to an empty list and we can check if there are no duplicated methods (FoldX,Rosetta).
             all_methods = []
             models = os.listdir(os.path.join(dataset_path, method))
             model_data = pd.DataFrame({'mutations' : mutations}).set_index('mutations')
+            models = self._visible_entries(models)
             model_data_list = []
             column_meta = {}
         # check that:
@@ -464,10 +520,12 @@ class SimpleStability(Stability):
             for model in models:
                 method_dirs = os.listdir(os.path.join(dataset_path, method, model))
                 if not set(method_dirs).issubset(set(self.methods.keys())):
-                    this_error = f"One or more {self.name} methods are not supported"
-                    raise MAVISpMultipleError(warning=warnings,
-                                            critical=[MAVISpCriticalError(this_error)])
-                all_methods.extend(method_dirs)
+                    unsupported = set(self._visible_entries(method_dirs)).difference(self.methods)
+                    if unsupported:
+                        this_error = f"Unsupported {self.name} methods: {', '.join(sorted(unsupported))}"
+                        raise MAVISpMultipleError(warning=warnings,
+                                                  critical=[MAVISpCriticalError(this_error)])
+                all_methods.extend(self._visible_entries(method_dirs))
 
                 if len(all_methods) != len(set(all_methods)):
                                 this_error = f"Only using one single instance of any given method is supported"
@@ -476,8 +534,11 @@ class SimpleStability(Stability):
             for model in models:
                 method_dirs = os.listdir(os.path.join(dataset_path, method, model))
                 for method_dir in method_dirs:
+                    if method_dir.startswith("."):
+                        continue
                     parser = self.methods[method_dir]
                     method_path = os.path.join(dataset_path, method, model, method_dir)
+                    self._check_method_directory(method_path, warnings)
                     if isinstance(parser, (MutateXStability, RaSP)):
                         result = parser.parse(method_path, warn_missing_conformations=False)
                     else:
