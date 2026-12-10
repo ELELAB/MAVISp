@@ -194,7 +194,7 @@ def link_to_interactome(database_fs, protein):
     """Offer navigation to the selected protein's interaction table."""
     if (database_fs.exists("interactome/index.csv")
             and database_fs.exists(f"interactome/{protein}/interactions.csv")
-            and st.button(f"Explore interaction partners for {protein}", type="tertiary")):
+            and st.button(f"Explore interaction partners for {protein}")):
         st.session_state["requested_interactome_protein"] = protein
         st.switch_page("pages/5_Interactome.py")
 
