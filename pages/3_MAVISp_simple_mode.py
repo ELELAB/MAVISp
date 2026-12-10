@@ -83,9 +83,7 @@ protein = filtered_show_table.iloc[protein_row]['Protein']
 upac = filtered_show_table.iloc[protein_row]['Uniprot AC']
 
 st.write(f"Currently viewing: {protein}")
-if (database_fs.exists("interactome/index.csv")
-        and database_fs.exists(f"interactome/{protein}/interactions.csv")):
-    st.page_link("pages/5_Interactome.py", label=f"Explore interaction partners for {protein}")
+link_to_interactome(database_fs, protein)
 
 
 this_dataset = load_dataset(database_fs, protein, mode)

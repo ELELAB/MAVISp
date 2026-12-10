@@ -189,6 +189,15 @@ def add_affiliation_logo():
     with columns[1]:
         st.write("""<div style="width:100%;text-align:center;"><a href="https://www.dtu.dk" style="float:center"><img src="app/static/dtu_logo.png" width="60px"></img></a></div>""", unsafe_allow_html=True)
 
+
+def link_to_interactome(database_fs, protein):
+    """Offer navigation to the selected protein's interaction table."""
+    if (database_fs.exists("interactome/index.csv")
+            and database_fs.exists(f"interactome/{protein}/interactions.csv")
+            and st.button(f"Explore interaction partners for {protein}", type="tertiary")):
+        st.session_state["requested_interactome_protein"] = protein
+        st.switch_page("pages/5_Interactome.py")
+
 @st.cache_data
 def load_dataset(_data_fs, protein, mode):
     with _data_fs.open(os.path.join(mode, 'dataset_tables', f'{protein}-{mode}.csv')) as fh:

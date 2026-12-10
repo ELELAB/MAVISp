@@ -31,11 +31,16 @@ if proteins.empty:
     st.stop()
 
 accessions = proteins.set_index("Protein")["UniProt accession"]
+requested_protein = st.session_state.pop("requested_interactome_protein", None)
+if requested_protein in accessions.index:
+    st.session_state["interactome_protein"] = requested_protein
+
 protein = st.selectbox(
     "Select a protein",
     accessions.index,
     format_func=lambda name: f"{name} ({accessions[name]})",
     index=None,
+    key="interactome_protein",
 )
 if protein is None:
     st.stop()
