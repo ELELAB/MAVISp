@@ -1,10 +1,17 @@
 """Browse protein-level interaction evidence and structure annotations."""
 
+from io import BytesIO
+
 import pandas as pd
 import streamlit as st
 import yaml
 
-from streamlit_utils import add_affiliation_logo, add_mavisp_logo, get_database_filesystem
+from streamlit_utils import (
+    INTERACTOME_COLUMN_LABELS,
+    add_affiliation_logo,
+    add_mavisp_logo,
+    get_database_filesystem,
+)
 
 st.set_page_config(layout="wide", page_title="MAVISp - Interactome")
 add_mavisp_logo("static/logo_small.png", image_width="50%")
@@ -35,9 +42,10 @@ if protein is None:
 
 folder = f"interactome/{protein}"
 with database_fs.open(f"{folder}/interactions.csv") as handle:
-    interactions = pd.read_csv(handle, keep_default_na=False, na_values={
-        "Mentha_score": [""], "String_score": [""],
-    })
+    csv_data = handle.read()
+interactions = pd.read_csv(BytesIO(csv_data), keep_default_na=False, na_values={
+    "Mentha_score": [""], "String_score": [""],
+})
 
 sources = {}
 metadata_path = f"{folder}/metadata.yaml"
@@ -54,13 +62,10 @@ for key, label in (("mentha", "Mentha"), ("string", "STRING")):
     ]
     st.text(f"{label}: {', '.join(details) if details else 'Version not recorded'}")
 
-st.dataframe(interactions.rename(columns={
-    "Target_Uniprot_AC": "Target UniProt accession",
-    "Target_protein": "Target protein",
-    "Interactor_UniProt_AC": "Interactor UniProt accession",
-    "Mentha_score": "Mentha score",
-    "String_score": "STRING score",
-    "PPI_Structure": "Interaction structures",
-    "PDBminer_complexes_structure": "PDBminer complex structures",
-    "PDBminer_structure": "PDBminer structures",
-}), hide_index=True)
+st.dataframe(interactions.rename(columns=INTERACTOME_COLUMN_LABELS), hide_index=True)
+st.download_button(
+    "Download interactions CSV",
+    data=csv_data,
+    file_name=f"{protein}-interactions.csv",
+    mime="text/csv",
+)

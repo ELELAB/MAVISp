@@ -36,6 +36,18 @@ from dot_plot_v2 import get_clinvar_columns
 from lolliplot import process_input as process_input_for_lolliplot
 from lolliplot import plot as do_lolliplot
 
+INTERACTOME_COLUMN_LABELS = {
+    "Target_Uniprot_AC": "Target UniProt accession",
+    "Target_protein": "Target protein",
+    "Interactor_UniProt_AC": "Interactor UniProt accession",
+    "Interactor": "Interactor",
+    "Mentha_score": "Mentha score",
+    "String_score": "STRING score",
+    "PPI_Structure": "Interaction structures",
+    "PDBminer_complexes_structure": "PDBminer complex structures",
+    "PDBminer_structure": "PDBminer structures",
+}
+
 OLD_CLINVAR_COLUMNS = ("ClinVar Interpretation", "ClinVar Review Status")
 NEW_CLINVAR_CLASS_TYPE = "germline"
 POPEVE_COLUMNS = ("popEVE score", "popEVE status")

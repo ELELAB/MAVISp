@@ -17,7 +17,7 @@
 
 import streamlit as st
 import pandas as pd
-from streamlit_utils import add_mavisp_logo, add_affiliation_logo
+from streamlit_utils import INTERACTOME_COLUMN_LABELS, add_mavisp_logo, add_affiliation_logo
 st.set_page_config(layout="wide",
     page_title="Documentation",
     page_icon="📖")
@@ -486,7 +486,10 @@ data = [
     ("PDBminer_complexes_structure", "PDB identifiers from the PDBminer complex analysis, when available."),
     ("PDBminer_structure", "PDB identifiers for protein complexes listed by PDBminer, when available."),
 ]
-st.dataframe(pd.DataFrame(data, columns=["Column", "Description"]))
+st.dataframe(pd.DataFrame(
+    [(INTERACTOME_COLUMN_LABELS[field], field, description) for field, description in data],
+    columns=["Displayed column", "CSV header", "Description"],
+), hide_index=True)
 
 st.subheader("Local interactions")
 
