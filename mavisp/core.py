@@ -18,7 +18,6 @@ import os
 from functools import reduce
 from collections import defaultdict
 import pandas as pd
-import numpy as np
 import logging as log
 from datetime import datetime
 from mavisp.error import *
@@ -124,11 +123,12 @@ class MAVISpFileSystem:
 
             mavisp_criticals.extend(metadata_mavisp_criticals)
 
-            metadata['system'] = system
-            metadata['mutations'] = mutation_list
-            metadata['mavisp_criticals'] = mavisp_criticals
-
-            df_list.append(metadata)
+            df_list.append({
+                **metadata,
+                'system': system,
+                'mutations': mutation_list,
+                'mavisp_criticals': mavisp_criticals,
+            })
 
         main_df = pd.DataFrame.from_records(df_list)
         self.log.debug(f"identified datasets:\n{main_df}")
@@ -238,6 +238,7 @@ class MAVISpFileSystem:
                 self.log.info(f"Gathering data for {r['system']} {mode_name}")
 
                 analysis_basepath = os.path.join(self.data_dir, system, mode_name)
+                entry_metadata = {key: r.get(key) for key in mode.supported_metadata}
 
                 # for every available module:
                 all_columns = []
@@ -247,7 +248,7 @@ class MAVISpFileSystem:
                     if mod.module_dir in self._dir_list(self._tree[system][mode_name]):
                         try:
                             self.log.info(f"processing module {mod.name} for {system}, {mode_name}")
-                            this_module = mod(analysis_basepath)
+                            this_module = mod(analysis_basepath, entry_metadata=entry_metadata)
                             this_module.ingest(mutations['mutation'].tolist())
 
                         except MAVISpMultipleError as e:
