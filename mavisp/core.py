@@ -125,7 +125,6 @@ class MAVISpFileSystem:
 
             df_list.append({
                 **metadata,
-                'input_metadata': metadata,
                 'system': system,
                 'mutations': mutation_list,
                 'mavisp_criticals': mavisp_criticals,
@@ -239,6 +238,7 @@ class MAVISpFileSystem:
                 self.log.info(f"Gathering data for {r['system']} {mode_name}")
 
                 analysis_basepath = os.path.join(self.data_dir, system, mode_name)
+                entry_metadata = {key: r.get(key) for key in mode.supported_metadata}
 
                 # for every available module:
                 all_columns = []
@@ -248,10 +248,8 @@ class MAVISpFileSystem:
                     if mod.module_dir in self._dir_list(self._tree[system][mode_name]):
                         try:
                             self.log.info(f"processing module {mod.name} for {system}, {mode_name}")
-                            this_module = mod(analysis_basepath)
-                            this_module.ingest(
-                                mutations['mutation'].tolist(), metadata=r['input_metadata']
-                            )
+                            this_module = mod(analysis_basepath, entry_metadata=entry_metadata)
+                            this_module.ingest(mutations['mutation'].tolist())
 
                         except MAVISpMultipleError as e:
                             mavisp_errors[mod.name].extend(e.critical)

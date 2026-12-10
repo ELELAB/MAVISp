@@ -33,16 +33,17 @@ import numbers
 import yaml
 
 class MavispModule(object):
-    def __init__(self, data_dir=None, module_dir=None, stop_at='critical'):
+    def __init__(self, data_dir=None, module_dir=None, stop_at='critical', *, entry_metadata=None):
 
         self.data_dir = data_dir
         self.data = None
         self.metadata = None
+        self.entry_metadata = {} if entry_metadata is None else entry_metadata
 
         if module_dir is not None:
             self.module_dir = module_dir
 
-    def ingest(self, stop_at='critical', *, metadata=None):
+    def ingest(self, stop_at='critical'):
         pass
 
     def process(self):
@@ -88,10 +89,11 @@ class MavispMultiEnsembleModule(MavispModule):
         for ensemble in ensembles:
             base_module_dir = os.path.join(self.module_dir, ensemble)
 
-            self.ensembles[ensemble] = self.base_module(self.data_dir,
-                                                        module_dir=base_module_dir)
+            self.ensembles[ensemble] = self.base_module(
+                self.data_dir, module_dir=base_module_dir, entry_metadata=self.entry_metadata,
+            )
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
 
         self.data = pd.DataFrame({'mutations' : mutations}).set_index('mutations')
 
@@ -104,7 +106,7 @@ class MavispMultiEnsembleModule(MavispModule):
 
         for name, obj in self.ensembles.items():
             try:
-                obj.ingest(mutations, metadata=metadata)
+                obj.ingest(mutations)
             except MAVISpMultipleError as e:
                 ensemble_warnings = [MAVISpWarningError(f"[{name}] {exc.args[0]}") for exc in e.warning]
                 warnings += ensemble_warnings
@@ -122,9 +124,9 @@ class MavispMultiEnsembleModule(MavispModule):
                                     critical=list())
 
 class MultiMethodMavispModule(MavispModule):
-    def __init__(self, data_dir=None, module_dir=None):
+    def __init__(self, data_dir=None, module_dir=None, *, entry_metadata=None):
 
-        super().__init__(data_dir, module_dir)
+        super().__init__(data_dir, module_dir, entry_metadata=entry_metadata)
 
     def _check_method_directory(self, method_path, warnings):
         with os.scandir(method_path) as entries:
@@ -133,7 +135,7 @@ class MultiMethodMavispModule(MavispModule):
                 error = MAVISpCriticalError(f"Method directory is empty: {relative_path}")
                 raise MAVISpMultipleError(warning=warnings, critical=[error])
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
 
         self.data = pd.DataFrame({'mutations' : mutations}).set_index('mutations')
 
@@ -168,12 +170,11 @@ class Stability(MultiMethodMavispModule):
                'rasp'                        : RaSP(version='RaSP'),
                'thermompnn': ThermoMPNN(version='ThermoMPNN')}
 
-    @staticmethod
-    def _uses_construct_numbering(metadata):
+    def _uses_construct_numbering(self):
         # A designed linker can change the numbering of a modelled construct.
-        return (metadata is not None
-                and metadata.get("structure_source") == "Mod"
-                and metadata.get("linker_design") is True)
+        source = self.entry_metadata.get("structure_source")
+        linker = self.entry_metadata.get("linker_design")
+        return source == "Mod" and isinstance(linker, (bool, np.bool_)) and bool(linker)
 
     @staticmethod
     def _declared_residues(residue_range, dataset_path):
@@ -221,7 +222,7 @@ class Stability(MultiMethodMavispModule):
                 f"out-of-range residues: {cls._format_residue_ranges(unexpected)}"
             )])
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
 
         self.data = pd.DataFrame({'mutations' : mutations}).set_index('mutations')
 
@@ -237,7 +238,7 @@ class Stability(MultiMethodMavispModule):
         dataset_path = os.path.join(self.data_dir, self.module_dir, tmp[0])
         residue_range = tmp[0].partition("_")[2]
         declared = (self._declared_residues(residue_range, os.path.relpath(dataset_path, self.data_dir))
-                    if not self._uses_construct_numbering(metadata) else None)
+                    if not self._uses_construct_numbering() else None)
 
         # tmp is equal to the list of methods
         tmp = os.listdir(dataset_path)
@@ -484,7 +485,7 @@ class SimpleStability(Stability):
             if not os.path.isdir(model_path) or re.fullmatch(pattern, model) is None:
                 fail(model_path, f"Expected a model directory matching {pattern!r} for {source}.")
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
 
         self.data = pd.DataFrame({'mutations' : mutations}).set_index('mutations')
 
@@ -500,7 +501,7 @@ class SimpleStability(Stability):
         dataset_path = os.path.join(self.data_dir, self.module_dir, tmp[0])
         residue_range = tmp[0].partition("_")[2]
         declared = (self._declared_residues(residue_range, os.path.relpath(dataset_path, self.data_dir))
-                    if not self._uses_construct_numbering(metadata) else None)
+                    if not self._uses_construct_numbering() else None)
 
         # tmp is equal to the list of methods
         tmp = os.listdir(dataset_path)
@@ -697,12 +698,12 @@ class LocalInteractions(MultiMethodMavispModule):
 
         return rsa.set_index('resn')
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
 
         warnings = []
 
         try:
-            super().ingest(mutations, metadata=metadata)
+            super().ingest(mutations)
         except MAVISpMultipleError as e:
             if len(e.critical) > 0:
                 raise
@@ -795,12 +796,12 @@ class LocalInteractionsDNA(MultiMethodMavispModule):
 
         return rsa.set_index('resn')
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
 
         warnings = []
 
         try:
-            super().ingest(mutations, metadata=metadata)
+            super().ingest(mutations)
         except MAVISpMultipleError as e:
             if len(e.critical) > 0:
                 raise
@@ -898,7 +899,7 @@ class SAS(MavispModule):
     module_dir = "sas"
     name = "sas"
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
         warnings = []
 
         sas_file = os.listdir(os.path.join(self.data_dir, self.module_dir))
@@ -945,7 +946,7 @@ class TaccSAS(MavispModule):
     module_dir = "sas"
     name = "sas"
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
         warnings = []
 
         sas_file = os.listdir(os.path.join(self.data_dir, self.module_dir))
@@ -992,7 +993,7 @@ class EFoldMine(MavispModule):
     module_dir = "efoldmine"
     name = "efoldmine"
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
         warnings = []
         efoldmine_file = os.listdir(os.path.join(self.data_dir, self.module_dir))
         if len(efoldmine_file) != 1:
@@ -1081,7 +1082,7 @@ class DenovoPhospho(MavispModule):
             usecols = ['resn', 'sas_sc_rel'],
             index_col = 'resn')
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
         warnings = []
         mf_files = os.listdir(os.path.join(self.data_dir, self.module_dir))
         if not set(self.expected_files).issubset(set(mf_files)):
@@ -1265,7 +1266,7 @@ class TaccDenovoPhospho(MavispModule):
             return 'Stabilizing'
         return 'Neutral'
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
 
         warnings = []
 
@@ -1528,7 +1529,7 @@ class Phosphorylation(MavispModule):
             raise MAVISpMultipleError(warning=warnings,
                                         critical=[MAVISpCriticalError(this_error)])
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
 
         warnings = []
 
@@ -1731,9 +1732,9 @@ class TaccPhosphorylation(Phosphorylation):
 
         return pd.read_csv(fname).set_index('residue').rename(columns={'acc_average' : 'sas_sc_rel'})
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
 
-        super().ingest(mutations, metadata=metadata)
+        super().ingest(mutations)
 
         self.data.rename(columns = {"Phosphorylation site residue SASA (%)" : "Phosphorylation site residue SASA (%), average",
                                     "acc_std" : "Phosphorylation site residue SASA (%), standard deviation"})
@@ -1761,9 +1762,9 @@ class Splicing(MavispModule):
         ),
     }
 
-    def __init__(self, data_dir=None):
-        
-        super().__init__(data_dir)
+    def __init__(self, data_dir=None, *, entry_metadata=None):
+
+        super().__init__(data_dir, entry_metadata=entry_metadata)
 
     def _read_splicing_output(self, source, output_columns):
         """Read one predictor output and return a Mutation/HGVSg/type score lookup."""
@@ -1842,7 +1843,7 @@ class Splicing(MavispModule):
 
         return dataset
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
         warnings = []
         folder = os.path.join(self.data_dir, self.module_dir)
 
@@ -1956,9 +1957,9 @@ class CancermutsTable(MavispModule):
     module_dir = "cancermuts"
     name = "cancermuts"
 
-    def __init__(self, data_dir=None):
+    def __init__(self, data_dir=None, *, entry_metadata=None):
 
-        super().__init__(data_dir)
+        super().__init__(data_dir, entry_metadata=entry_metadata)
 
     def _process_sources(self, row):
 
@@ -1975,7 +1976,7 @@ class CancermutsTable(MavispModule):
 
         return ",".join(sources)
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
         warnings = []
 
         # check that we have only one file
@@ -2094,7 +2095,7 @@ class ClinVar(MavispModule):
 
         return mutation
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
         warnings = []
 
         clinvar_files = os.listdir(os.path.join(self.data_dir, self.module_dir))
@@ -2164,11 +2165,11 @@ class EVE(MavispModule):
     module_dir = "eve"
     name = "eve"
 
-    def __init__(self, data_dir=None):
+    def __init__(self, data_dir=None, *, entry_metadata=None):
 
-        super().__init__(data_dir)
+        super().__init__(data_dir, entry_metadata=entry_metadata)
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
         warnings = []
 
         # check that we have only one file
@@ -2213,7 +2214,7 @@ class AlphaFoldMetadata(MavispModule):
     module_dir = "alphafold"
     name = "alphafold"
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
         warnings = []
 
         af_files = os.listdir(os.path.join(self.data_dir, self.module_dir))
@@ -2263,7 +2264,7 @@ class DeMaSk(MavispModule):
     module_dir = "demask"
     name = "demask"
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
 
         warnings = []
 
@@ -2305,7 +2306,7 @@ class AlphaMissense(MavispModule):
     module_dir = "alphamissense"
     name = "alphamissense"
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
 
         warnings = []
 
@@ -2355,7 +2356,7 @@ class popEVE(MavispModule):
     module_dir = "popeve"
     name = "popeve"
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
 
         warnings = []
 
@@ -2406,7 +2407,7 @@ class GEMME(MavispModule):
     name = "gemme"
     accepted_filenames = ['normPred_evolCombi.txt']
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
 
         warnings = []
 
@@ -2495,7 +2496,7 @@ class FunctionalDynamics(MavispModule):
 
         return df
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
 
         warnings = []
 
@@ -2602,7 +2603,7 @@ class FunctionalSites(MavispModule):
 
         return out
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
 
         warnings = []
 
@@ -2715,7 +2716,7 @@ class AllosigmaPSNLongRange(MavispModule):
                                             critical=[MAVISpCriticalError(this_error)])
         return df
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
 
         warnings = []
 
@@ -2855,7 +2856,7 @@ class ExperimentalData(MavispModule):
 
         return out_series
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
         warnings = []
 
         module_path = os.path.join(self.data_dir, self.module_dir)
@@ -2973,7 +2974,7 @@ class TransmembraneRegions(MavispModule):
             warning=[], critical=[MAVISpCriticalError(f"tm_regions.csv: {detail}")]
         )
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
         folder = os.path.join(self.data_dir, self.module_dir)
         filename = os.path.join(folder, "tm_regions.csv")
         required = {"protein_name", "uniprot", "tm_helices", "tm_regions", "is_TM", "reviewed"}
@@ -3029,7 +3030,7 @@ class Pfam(MavispModule):
     module_dir = "pfam"
     name = "pfam"
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
         warnings = []
 
         pfam_file = os.listdir(os.path.join(self.data_dir, self.module_dir))
@@ -3080,7 +3081,7 @@ class TED(MavispModule):
     module_dir = "ted"
     name = "ted"
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
         warnings = []
 
         ted_file = os.listdir(os.path.join(self.data_dir, self.module_dir))
@@ -3153,7 +3154,7 @@ class DisulfideBridges(MavispModule):
     module_dir = "disulfide_bridges"
     name = "disulfide_bridges"
 
-    def ingest(self, mutations, *, metadata=None):
+    def ingest(self, mutations):
         out_df = pd.DataFrame({'mutation': mutations}).set_index('mutation')
         module_path = os.path.join(self.data_dir, self.module_dir)
         inputs = (
