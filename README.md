@@ -344,6 +344,13 @@ label. The following source values are case-sensitive.
 a folder suffix for legacy entries. For new entries, use the actual PDB
 accession in the folder name, for example `MDM2_2OCJ`.
 
+To distinguish interfaces from the same PDB accession, append a hyphen and
+one or two uppercase chain letters. For example, use `BCL2L1_6LHD-A` and
+`BCL2L1_6LHD-B` for separate chains, or `ATG9A_7JLP-AB` and
+`ATG9A_7JLP-AC` for separate chain pairs. The folder name is validated
+without assigning a meaning to the suffix, so a suffix such as `ZN` can
+also match a cofactor code.
+
 An experimental structure identifier can include a cofactor state using
 `<PDB ID>-<cofactor code>`. Its source category is
 `PDB_ID`. Use the separate cofactor vocabulary below, which covers the

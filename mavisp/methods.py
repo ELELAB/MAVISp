@@ -127,10 +127,10 @@ INTERACTOR_STRUCTURE_SOURCES = (
 )
 _source_codes = "|".join(map(re.escape, INTERACTOR_STRUCTURE_SOURCES))
 _cofactor_codes = "|".join(map(re.escape, COFACTOR_METADATA_VALUES))
-# Examples: MDM2_AFmulti, MDM2_2OCJ, MDM2_2OCJ-ZN, X_Mod-1ABC-2DEF.
+# Examples: MDM2_AFmulti, MDM2_2OCJ, MDM2_2OCJ-ZN, X_Mod-1ABC-2DEF, ATG9A_7JLP-AB.
 _interactor_folder_pattern = re.compile(
     rf"(?:[^/]+_)?(?:{_source_codes}|Mod(?:-{PDB_ACCESSION})+|"
-    rf"{PDB_ACCESSION}(?:-(?:{_cofactor_codes}))?)"
+    rf"{PDB_ACCESSION}(?:-(?:{_cofactor_codes}|[A-Z]{{1,2}}))?)"
 )
 
 
@@ -154,7 +154,8 @@ def _list_interactor_folders(dir_path):
         message = (f"Invalid or missing interactor_structure_source under {Path(dir_path).name}: "
                    f"{', '.join(invalid_sources)}. Use <source> or <interactor>_<source>. "
                    f"Accepted sources: {allowed}, Mod-<PDB ID>[-<PDB ID>...], "
-                   f"or <PDB ID>[-<cofactor code>]. Accepted cofactor codes: {cofactors}.")
+                   f"or a <PDB ID> with an optional hyphen followed by one or two uppercase "
+                   f"chain letters or a cofactor code. Accepted cofactor codes: {cofactors}.")
         raise MAVISpMultipleError(critical=[MAVISpCriticalError(message)], warning=[])
     return entries
 
