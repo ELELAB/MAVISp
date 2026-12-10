@@ -18,7 +18,6 @@ import os
 from functools import reduce
 from collections import defaultdict
 import pandas as pd
-import numpy as np
 import logging as log
 from datetime import datetime
 from mavisp.error import *
@@ -124,11 +123,13 @@ class MAVISpFileSystem:
 
             mavisp_criticals.extend(metadata_mavisp_criticals)
 
-            metadata['system'] = system
-            metadata['mutations'] = mutation_list
-            metadata['mavisp_criticals'] = mavisp_criticals
-
-            df_list.append(metadata)
+            df_list.append({
+                **metadata,
+                'input_metadata': metadata,
+                'system': system,
+                'mutations': mutation_list,
+                'mavisp_criticals': mavisp_criticals,
+            })
 
         main_df = pd.DataFrame.from_records(df_list)
         self.log.debug(f"identified datasets:\n{main_df}")
@@ -247,17 +248,10 @@ class MAVISpFileSystem:
                     if mod.module_dir in self._dir_list(self._tree[system][mode_name]):
                         try:
                             self.log.info(f"processing module {mod.name} for {system}, {mode_name}")
-                            module_options = {}
-                            if issubclass(mod, (Stability, EnsembleStability)):
-                                # A shortened designed linker can change the construct's numbering.
-                                linker_design = r.get("linker_design")
-                                module_options["check_residue_coverage"] = not (
-                                    r.get("structure_source") == "Mod"
-                                    and isinstance(linker_design, (bool, np.bool_))
-                                    and bool(linker_design)
-                                )
-                            this_module = mod(analysis_basepath, **module_options)
-                            this_module.ingest(mutations['mutation'].tolist())
+                            this_module = mod(analysis_basepath)
+                            this_module.ingest(
+                                mutations['mutation'].tolist(), metadata=r['input_metadata']
+                            )
 
                         except MAVISpMultipleError as e:
                             mavisp_errors[mod.name].extend(e.critical)
