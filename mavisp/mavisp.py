@@ -299,8 +299,7 @@ def main():
                 mod = r['modules'][mod_name]
                 if mod is None:
                     continue
-                # Keep module groups in order and sort their dynamic columns for export.
-                this_df = this_df.join(mod.get_dataset_view().sort_index(axis="columns"))
+                this_df = this_df.join(mod.get_dataset_view())
                 rows_n[mod_name] = len(this_df)
                 module_metadata[mod.name] = mod.get_metadata_view()
 

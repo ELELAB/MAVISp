@@ -737,7 +737,7 @@ class LocalInteractions(MultiMethodMavispModule):
         if np.any([ len(m.interactors) != len(common_interactors) for k, m in self.methods.items()]):
             warnings.append(MAVISpWarningError("All supported methods must be available to generate the classification for a specific interactor"))
 
-        for ci in common_interactors:
+        for ci in sorted(common_interactors):
             self.data[f'Local Int. classification ({ci})'] = self.data.apply(self._generate_local_interactions_classification, axis=1, ci=ci)
 
         self.data = self.data.drop(columns=['res_num', 'sas_sc_rel'])
@@ -833,7 +833,7 @@ class LocalInteractionsDNA(MultiMethodMavispModule):
 
         common_interactors = set.intersection(*[ set(m.interactors) for k, m in self.methods.items() ])
 
-        for ci in common_interactors:
+        for ci in sorted(common_interactors):
             self.data[f'Local Int. With DNA classification ({ci})'] = self.data.apply(self._generate_local_interactions_DNA_classification, axis=1, ci=ci)
 
         self.data = self.data.drop(columns=['res_num', 'sas_sc_rel'])
@@ -2519,7 +2519,7 @@ class FunctionalDynamics(MavispModule):
         self.data = pd.DataFrame({'mutations' : mutations}).set_index('mutations')
 
         # check that we have one or more directories
-        fd_dirs = os.listdir(os.path.join(self.data_dir, self.module_dir))
+        fd_dirs = sorted(os.listdir(os.path.join(self.data_dir, self.module_dir)))
 
         if len(fd_dirs) == 0 or not all([os.path.isdir(os.path.join(self.data_dir, self.module_dir, d)) for d in fd_dirs]):
             this_error = f"functional_dynamics directory must contain one or more subdirectory"
@@ -2634,7 +2634,7 @@ class FunctionalSites(MavispModule):
         out_df = pd.DataFrame({'mutations': mutations})
         out_df = out_df.set_index('mutations')
 
-        for fs_file in fs_files:
+        for fs_file in sorted(fs_files):
 
             if fs_file in self.boolean_headers:
                 continue
@@ -2761,7 +2761,7 @@ class AllosigmaPSNLongRange(MavispModule):
             columns=['wt_residue', 'position', 'mutated_residue', 'allosigma-mode'],
             warnings=warnings)
 
-        for data_file in found_data_files:
+        for data_file in sorted(found_data_files):
 
             # Create copy of simple mode data for processing
             df_simple_data = simple_mode_data.copy(deep=True)
@@ -2889,7 +2889,7 @@ class ExperimentalData(MavispModule):
 
         module_metadata = []
 
-        for yaml_file in yaml_files:
+        for yaml_file in sorted(yaml_files):
             try:
                 with open(os.path.join(module_path, yaml_file)) as fh:
                     metadata = yaml.safe_load(fh)
