@@ -322,7 +322,7 @@ A method folder must contain at least one interactor subfolder. Visible files
 placed directly in the method folder cause an ingestion error. Entries whose
 names start with `.` are ignored.
 
-The parser reads `interactor_structure_source` from the directory name. Use
+The interactor folder name must end with the structure source. Use
 `<interactor>_<source>` or just `<source>` when there is no separate interactor
 label. The following source values are case-sensitive.
 

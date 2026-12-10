@@ -68,3 +68,11 @@ three_to_one_hgvsp = { v: k for k, v in one_to_three_hgvsp.items() }
 def mutation_to_HGVSp(mutation):
     return f"p.{one_to_three_hgvsp[mutation[0]]}{mutation[1:-1]}{one_to_three_hgvsp[mutation[-1]]}"
 
+
+COFACTOR_METADATA_VALUES = {
+    "ADP": "ADP", "ATP": "ATP", "GDP": "GDP", "GTP": "GTP",
+    "NADH": "NADH", "NAD+": "NAD+", "FADH": "FADH", "FAD+": "FAD+",
+    "ZN": "Zn2+", "MG": "Mg2+", "CA": "Ca2+", "MN": "Mn2+",
+    "FE2": "Fe2+", "FE3": "Fe3+",
+}
+PDB_ACCESSION = r"[1-9][A-Z0-9]{3}"

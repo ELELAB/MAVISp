@@ -19,7 +19,7 @@
 
 from mavisp.modules import *
 import re
-from mavisp.methods import COFACTOR_METADATA_VALUES, PDB_ACCESSION
+from mavisp.utils import COFACTOR_METADATA_VALUES, PDB_ACCESSION
 import yaml
 
 class MAVISpMode:
