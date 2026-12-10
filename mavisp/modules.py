@@ -126,6 +126,13 @@ class MultiMethodMavispModule(MavispModule):
 
         super().__init__(data_dir, module_dir)
 
+    def _check_method_directory(self, method_path, warnings):
+        with os.scandir(method_path) as entries:
+            if not any(not entry.name.startswith(".") for entry in entries):
+                relative_path = os.path.relpath(method_path, self.data_dir)
+                error = MAVISpCriticalError(f"Method directory is empty: {relative_path}")
+                raise MAVISpMultipleError(warning=warnings, critical=[error])
+
     def ingest(self, mutations):
 
         self.data = pd.DataFrame({'mutations' : mutations}).set_index('mutations')
@@ -141,7 +148,9 @@ class MultiMethodMavispModule(MavispModule):
                                       critical=[MAVISpCriticalError(this_error)])
 
         for method_dir in method_dirs:
-            data, this_warnings = self.methods[method_dir].parse(os.path.join(self.data_dir, self.module_dir, method_dir))
+            method_path = os.path.join(self.data_dir, self.module_dir, method_dir)
+            self._check_method_directory(method_path, warnings)
+            data, this_warnings = self.methods[method_dir].parse(method_path)
             self.data = self.data.join(data)
             warnings += this_warnings
 
@@ -205,7 +214,11 @@ class Stability(MultiMethodMavispModule):
             method_dirs = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', model))
 
             for method_dir in method_dirs:
-                model_averages, model_stds, model_data_conf, this_warnings = self.methods[method_dir].parse(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', model, method_dir))
+                method_path = os.path.join(
+                    self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', model, method_dir,
+                )
+                self._check_method_directory(method_path, warnings)
+                model_averages, model_stds, model_data_conf, this_warnings = self.methods[method_dir].parse(method_path)
                 warnings += this_warnings
                 model_averages.columns = [ f"Stability ({self.methods[method_dir].version}, {self.methods[method_dir].unit})" ]
                 avg_col_name = model_averages.columns[0]
@@ -467,6 +480,7 @@ class SimpleStability(Stability):
                         self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}',
                         method, model, method_dir,
                     )
+                    self._check_method_directory(method_path, warnings)
                     if isinstance(parser, (MutateXStability, RaSP)):
                         result = parser.parse(method_path, warn_missing_conformations=False)
                     else:
