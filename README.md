@@ -315,6 +315,17 @@ the `test_output` folder will now contain the output of the command. A reference
 output for this command can be found in the `test_data/mavisp_web_server/` folder.
 The execution should complete in a few seconds.
 
+## Protein interactome
+
+The interactome is a protein-level resource shared by simple and ensemble mode.
+Place an optional interaction table at
+`<protein>/interactome/interactions/interactions.csv`. A `metadata.yaml` beside
+the table can record Mentha and STRING source versions or snapshot dates.
+
+MAVISp exports the table and optional source provenance under
+`interactome/<protein>/`. The dedicated **Interactome** page lists proteins from
+`interactome/index.csv` and displays their interaction tables.
+
 ## Additional instructions
 
 The MAVISp modules can have 4 possible states:

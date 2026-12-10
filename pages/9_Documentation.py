@@ -468,10 +468,9 @@ st.write("""In addition, for RaSP and FoldX5 stability calculations performed in
 
 st.subheader("Interactome")
 
-st.write("""When available, the Interactome panel shows the same protein-level table in simple and
-ensemble mode, with one row per interaction partner. It combines interaction evidence from Mentha
-and STRING with structural annotations from PDBminer. The panel shows the source version or snapshot
-date when it has been recorded.""")
+st.write("""The Interactome page shows protein-level interaction tables shared by simple and ensemble mode,
+with one row per interaction partner. It combines evidence from Mentha and STRING with structural
+annotations from PDBminer. The page shows the source version or snapshot date when recorded.""")
 
 data = [
     ("Target_Uniprot_AC", "UniProt accession of the selected protein."),
