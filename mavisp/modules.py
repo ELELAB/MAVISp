@@ -1401,6 +1401,28 @@ class Phosphorylation(MavispModule):
             raise MAVISpMultipleError(warning=warnings,
                                         critical=[MAVISpCriticalError(this_error)])
 
+    def _check_ptm_ddg(self, ptm_muts, cancer_muts, source, warnings):
+
+        # nothing to check if there are no phosphorylation mutations
+        if ptm_muts.shape[0] == 0:
+            return ptm_muts
+
+        if not set(ptm_muts['alt']).issubset(set(self.allowed_ptms)):
+            warnings.append(MAVISpWarningError(f"in {source}, some of the mutations were not to {', '.join(self.allowed_ptms)}. These will be filtered out."))
+            ptm_muts = ptm_muts[ptm_muts.apply(lambda r: r['alt'] in self.allowed_ptms, axis=1)]
+
+        if not set(ptm_muts.number.unique()).issubset(set(cancer_muts.number.unique())):
+            this_error = f"in {source}, some cancer mutations had no corresponding PTM mutation"
+            raise MAVISpMultipleError(warning=warnings,
+                                      critical=[MAVISpCriticalError(this_error)])
+
+        if not (ptm_muts.apply(lambda r: self.allowed_ptm_muts[r['ref']] == r['alt'], axis=1)).all():
+            this_error = f"in {source}, the wild type residue and the wild type residue upon PTM didn't correspond"
+            raise MAVISpMultipleError(warning=warnings,
+                                      critical=[MAVISpCriticalError(this_error)])
+
+        return ptm_muts
+
     def ingest(self, mutations):
 
         warnings = []
@@ -1503,7 +1525,7 @@ class Phosphorylation(MavispModule):
         # join RSA data
         final_table = final_table.join(rsa_monomer, on='position')
 
-        # generate final classification for each type
+        # generate final classification for regulation (does not need stability)
         final_table['regulation'] = final_table.apply(self._assign_regulation_class, axis=1)
 
         # process DDG information
@@ -1517,20 +1539,8 @@ class Phosphorylation(MavispModule):
             stability_ptm_muts    = ddg_stability[  is_ptm_stability]
             stability_cancer_muts = ddg_stability[~ is_ptm_stability]
 
-            # process DDG phosphorylation information (stability)
-            if not set(stability_ptm_muts['alt']).issubset(set(self.allowed_ptms)):
-                warnings.append(MAVISpWarningError(f"in DDG summary files, some of the mutations were not to {', '.join(self.allowed_ptms)}. These will be filtered out."))
-                stability_ptm_muts = stability_ptm_muts[stability_ptm_muts.apply(lambda r: r['alt'] in self.allowed_ptms, axis=1)]
-
-            if not set(stability_ptm_muts.number.unique()).issubset(set(stability_cancer_muts.number.unique())):
-                this_error = f"in DDG summary files, some cancer mutations had no corresponding PTM mutation"
-                raise MAVISpMultipleError(warning=warnings,
-                                        critical=[MAVISpCriticalError(this_error)])
-
-            if not (stability_ptm_muts.apply(lambda r: self.allowed_ptm_muts[r['ref']] == r['alt'], axis=1)).all():
-                this_error = f"in DDG summary files, the wild type residue and the wild type residue upon PTM didn't correspond"
-                raise MAVISpMultipleError(warning=warnings,
-                                        critical=[MAVISpCriticalError(this_error)])
+            # check phosphorylation mutations in stability data
+            stability_ptm_muts = self._check_ptm_ddg(stability_ptm_muts, stability_cancer_muts, "stability DDG summary", warnings)
 
             # further process DDG dataframes and join them to final table
             stability_ptm_muts = stability_ptm_muts.set_index('number')
@@ -1587,6 +1597,10 @@ class Phosphorylation(MavispModule):
             is_ptm_binding = ddg_binding.apply(lambda r: r['alt'].islower(), axis=1)
             binding_ptm_muts    = ddg_binding[  is_ptm_binding]
             binding_cancer_muts = ddg_binding[~ is_ptm_binding]
+            
+            # check phosphorylation mutations in this binding file
+            if interactor is not None:
+                binding_ptm_muts = self._check_ptm_ddg(binding_ptm_muts, binding_cancer_muts, f"binding DDG summary for interactor {interactor}", warnings)
 
             binding_ptm_muts = binding_ptm_muts.set_index('number')
             binding_ptm_muts = binding_ptm_muts[['ddg_avg']].rename(columns={'ddg_avg' : ptm_col})
