@@ -8,6 +8,7 @@ curators:
             - DTU, Denmark
 uniprot_ac: P04637
 refseq_id: NP_000537
+ensembl_transcript_id: ENST00000269305
 review_status: 3
 ensemble_files: https://osf.io/38khf/
 ensemble_sources : [ cabsflex, md ]

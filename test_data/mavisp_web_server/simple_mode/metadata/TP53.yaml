@@ -17,3 +17,5 @@ gemme: null
 eve: null
 alphamissense: null
 popeve: null
+splicing:
+  input: pre-filtered splicing outputs
