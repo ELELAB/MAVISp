@@ -365,39 +365,42 @@ For stability predictions in the ensemble mode, additional columns may be report
 proportion of conformations in which a mutation is predicted to be damaging. 
 This is currently supported for RaSP and FoldX.
 
+In the simple-mode column names below, `<structure source>` is replaced by the source
+used for the calculation, such as AFDB, AF2, AF3, PDB, Mod, or AlphaFill.
+
 A MAVISp dataset will typically have one or more columns named:""")
 
-data = [ ("Stability (FoldX5, alphafold, kcal/mol)",
+data = [ ("Stability (FoldX5, <structure source>, kcal/mol)",
           "change of folding free energy upon mutation calculated using FoldX",
           "value (kcal/mol)"),
-         ("Stability (Rosetta Cartddg2020, alphafold, kcal/mol)",
+         ("Stability (Rosetta Cartddg2020, <structure source>, kcal/mol)",
          "change of folding free energy upon mutation calculated using Rosetta",
          "value (kcal/mol)"),
-         ("Stability (RaSP, alphafold, kcal/mol)",
+         ("Stability (RaSP, <structure source>, kcal/mol)",
          "change of folding free energy upon mutation calculated using RaSP",
          "value (kcal/mol)"),
-         ("Stability (Foldetta from FoldX and Rosetta, alphafold, kcal/mol)",
+         ("Stability (Foldetta from FoldX and Rosetta, <structure source>, kcal/mol)",
          "mean of change of folding free energies calculated by FoldX and Rosetta",
          "value (kcal/mol)"),
-         ("Stability (Foldetta from FoldX and RaSP, kcal/mol)",
+         ("Stability (Foldetta from FoldX and RaSP, <structure source>, kcal/mol)",
          "mean of change of folding free energies calculated by FoldX and RaSP",
          "value (kcal/mol)"),
-         ("Stability (ThermoMPNN, alphafold, kcal/mol)",
+         ("Stability (ThermoMPNN, <structure source>, kcal/mol)",
          "change of folding free energy upon mutation calculated using ThermoMPNN",
          "value (kcal/mol)"),
-         ("Stability classification, alphafold, (Rosetta, FoldX)",
+         ("Stability classification, <structure source>, (Rosetta, FoldX)",
          "Consensus classification using Rosetta and FoldX data",
          "see below"),
-         ("Stability classification, alphafold, (RaSP, FoldX)",
+         ("Stability classification, <structure source>, (RaSP, FoldX)",
          "Consensus classification using RaSP and FoldX data",
          "see below"),
-         ("Stability classification (Foldetta from Rosetta and FoldX)",
+         ("Stability classification, <structure source>, (Foldetta from FoldX and Rosetta)",
          "Stability classification using the mean of FoldX and Rosetta",
          "see below"),
-         ("Stability classification (Foldetta from Rosetta and RaSP)",
+         ("Stability classification, <structure source>, (Foldetta from FoldX and RaSP)",
          "Stability classification using the mean of FoldX and RaSP",
          "see below"), 
-         ("Stability classification, alphafold, (ThermoMPNN)",
+         ("Stability classification, <structure source>, (ThermoMPNN)",
          "Stability classification using ThermoMPNN",
          "see below"),
          ("FoldX5 proportion of damaging conformations",
@@ -743,7 +746,10 @@ data = [ ( "AlloSigMA 2 mutation type",
            "DOWN, UP or empty"),
          ( "AlloSigMA 2 predicted consequence - pockets and interfaces",
            "Classification for long range effects",
-           "see below") ]
+           "see below"),
+         ( "AlloSigMA 2 mean deltag at affected residues (kcal/mol) - pockets and interfaces",
+           "Mean value of allosteric free energy over filtered response sites",
+           "value, or empty if no mean was calculated") ]
 st.dataframe(pd.DataFrame(data, columns=['Column', 'Description', 'Possible values']))
 
 st.write("""The classification column can have the following values:""")
@@ -994,6 +1000,21 @@ data = [
       "Whether the wild-type residue at this position is part of a cofactor-binding residue list (manual annotation, per-site).",
       "`True` or `False`" )]
 st.dataframe(pd.DataFrame(data, columns=['Column', 'Description', 'Possible values']))
+
+st.subheader("Transmembrane Regions module")
+
+st.write("""This module annotates mutations by whether their mutation site
+falls within a potential transmembrane region. The information about
+which regions are considered transmembrane is obtained from the UniProt entry
+of the protein under study.""")
+
+data = [
+    ("In potential transmembrane region",
+     "Whether the wild-type residue lies within any annotated transmembrane range.",
+     "`True` or `False`"),
+]
+st.dataframe(pd.DataFrame(data, columns=['Column', 'Description', 'Possible values']))
+
 
 st.subheader("Disulfide Bridges module")
 

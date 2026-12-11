@@ -25,7 +25,7 @@ import os
 from importlib.resources import as_file, files
 import pandas as pd
 from mavisp.methods import *
-from mavisp.utils import three_to_one, three_to_one_hgvsp
+from mavisp.utils import list_visible_entries, three_to_one, three_to_one_hgvsp
 from collections import defaultdict
 import logging as log
 import re
@@ -33,11 +33,12 @@ import numbers
 import yaml
 
 class MavispModule(object):
-    def __init__(self, data_dir=None, module_dir=None, stop_at='critical'):
+    def __init__(self, data_dir=None, module_dir=None, stop_at='critical', *, entry_metadata=None):
 
         self.data_dir = data_dir
         self.data = None
         self.metadata = None
+        self.entry_metadata = {} if entry_metadata is None else entry_metadata
 
         if module_dir is not None:
             self.module_dir = module_dir
@@ -83,13 +84,14 @@ class MavispMultiEnsembleModule(MavispModule):
 
         self.ensembles = {}
 
-        ensembles = os.listdir(os.path.join(self.data_dir, self.module_dir))
+        ensembles = list_visible_entries(os.path.join(self.data_dir, self.module_dir))
 
         for ensemble in ensembles:
             base_module_dir = os.path.join(self.module_dir, ensemble)
 
-            self.ensembles[ensemble] = self.base_module(self.data_dir,
-                                                        module_dir=base_module_dir)
+            self.ensembles[ensemble] = self.base_module(
+                self.data_dir, module_dir=base_module_dir, entry_metadata=self.entry_metadata,
+            )
 
     def ingest(self, mutations):
 
@@ -122,9 +124,15 @@ class MavispMultiEnsembleModule(MavispModule):
                                     critical=list())
 
 class MultiMethodMavispModule(MavispModule):
-    def __init__(self, data_dir=None, module_dir=None):
+    def __init__(self, data_dir=None, module_dir=None, *, entry_metadata=None):
 
-        super().__init__(data_dir, module_dir)
+        super().__init__(data_dir, module_dir, entry_metadata=entry_metadata)
+
+    def _check_method_directory(self, method_path, warnings):
+        if not list_visible_entries(method_path):
+            relative_path = os.path.relpath(method_path, self.data_dir)
+            error = MAVISpCriticalError(f"Method directory is empty: {relative_path}")
+            raise MAVISpMultipleError(warning=warnings, critical=[error])
 
     def ingest(self, mutations):
 
@@ -132,7 +140,7 @@ class MultiMethodMavispModule(MavispModule):
 
         warnings = []
 
-        method_dirs = os.listdir(os.path.join(self.data_dir, self.module_dir))
+        method_dirs = list_visible_entries(os.path.join(self.data_dir, self.module_dir))
         method_dirs = [ d for d in method_dirs if os.path.isdir(os.path.join(self.data_dir, self.module_dir, d)) ]
 
         if not set(method_dirs).issubset(set(self.methods.keys())):
@@ -141,7 +149,9 @@ class MultiMethodMavispModule(MavispModule):
                                       critical=[MAVISpCriticalError(this_error)])
 
         for method_dir in method_dirs:
-            data, this_warnings = self.methods[method_dir].parse(os.path.join(self.data_dir, self.module_dir, method_dir))
+            method_path = os.path.join(self.data_dir, self.module_dir, method_dir)
+            self._check_method_directory(method_path, warnings)
+            data, this_warnings = self.methods[method_dir].parse(method_path)
             self.data = self.data.join(data)
             warnings += this_warnings
 
@@ -159,27 +169,102 @@ class Stability(MultiMethodMavispModule):
                'rasp'                        : RaSP(version='RaSP'),
                'thermompnn': ThermoMPNN(version='ThermoMPNN')}
 
+    def _uses_construct_numbering(self):
+        # A designed linker can change the numbering of a modelled construct.
+        source = self.entry_metadata.get("structure_source")
+        linker = self.entry_metadata.get("linker_design")
+        return source == "Mod" and isinstance(linker, (bool, np.bool_)) and bool(linker)
+
+    @staticmethod
+    def _declared_residues(residue_range, dataset_path):
+        positions = set()
+        for interval in residue_range.split('_'):
+            match = re.fullmatch(r'([0-9]+)-([0-9]+)', interval)
+            if match:
+                start, end = map(int, match.groups())
+                if start > 0 and end >= start:
+                    positions.update(range(start, end + 1))
+                    continue
+            raise MAVISpMultipleError(warning=[], critical=[MAVISpCriticalError(
+                f"Invalid stability residue range {interval!r} in {dataset_path}"
+            )])
+        return positions
+
+    @staticmethod
+    def _format_residue_ranges(positions):
+        ranges = []
+        for position in sorted(positions):
+            if ranges and position == ranges[-1][1] + 1:
+                ranges[-1][1] = position
+            else:
+                ranges.append([position, position])
+        return ', '.join(str(start) if start == end else f'{start}-{end}'
+                         for start, end in ranges)
+
+    @classmethod
+    def _validate_residue_range(cls, method, method_path, data, declared, warnings):
+        # Rosetta can also report position-only labels, such as G469.
+        suffix = r'[A-Za-z]?' if method.startswith('rosetta_') else r'[A-Za-z]'
+        observed = set()
+        for mutation in data.index:
+            match = re.fullmatch(r'[A-Za-z]([0-9]+)' + suffix, str(mutation).strip())
+            if match is None:
+                raise MAVISpMultipleError(warning=warnings, critical=[MAVISpCriticalError(
+                    f"Invalid stability mutation label {mutation!r} in {method_path}"
+                )])
+            observed.add(int(match[1]))
+
+        unexpected = observed - declared
+        if unexpected:
+            raise MAVISpMultipleError(warning=warnings, critical=[MAVISpCriticalError(
+                f"Stability residue range mismatch in {method_path} ({method}): "
+                f"out-of-range residues: {cls._format_residue_ranges(unexpected)}"
+            )])
+
+
+    @staticmethod
+    def _warn_missing_stability_mean(warnings, source_values, mutations, other_method):
+        requested = source_values.reindex(pd.Index(mutations).unique())
+        missing_inputs = requested.isna()
+        incomplete = requested.index[missing_inputs.any(axis=1)]
+        if len(incomplete):
+            foldx_missing, other_missing = missing_inputs.sum()
+            examples_by_site = {}
+            for mutation in incomplete:
+                examples_by_site.setdefault(mutation[:-1], mutation)
+                if len(examples_by_site) == 5:
+                    break
+            examples = ", ".join(examples_by_site.values())
+            warnings.append(MAVISpWarningError(
+                f"Mean (FoldX, {other_method}) is unavailable for {len(incomplete)} of "
+                f"{len(requested)} requested mutations: {other_method} missing for "
+                f"{other_missing}, FoldX missing for {foldx_missing} (e.g. {examples})."
+            ))
+
     def ingest(self, mutations):
 
         self.data = pd.DataFrame({'mutations' : mutations}).set_index('mutations')
 
         warnings = []
 
-        tmp = os.listdir(os.path.join(self.data_dir, self.module_dir))
+        tmp = list_visible_entries(os.path.join(self.data_dir, self.module_dir))
 
         if len(tmp) != 1:
             this_error = "Stability folder has to contain only 1 dataset"
             raise MAVISpMultipleError(warning=warnings,
                                       critical=[MAVISpCriticalError(this_error)])
 
-        structure_ID, residue_range = tmp[0].split("_", maxsplit=1)
+        dataset_path = os.path.join(self.data_dir, self.module_dir, tmp[0])
+        residue_range = tmp[0].partition("_")[2]
+        declared = (self._declared_residues(residue_range, os.path.relpath(dataset_path, self.data_dir))
+                    if not self._uses_construct_numbering() else None)
 
         # tmp is equal to the list of methods
-        tmp = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}'))
+        tmp = list_visible_entries(dataset_path)
 
         # all_methods is a list of all the methods (Rosetta,FoldX,RaSP) in the folder, it is defined for every method (nmr, cabsflex...), so it is reset to an empty list and we can check if there are no duplicated methods (FoldX,Rosetta).
         all_methods = []
-        models = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}'))
+        models = list_visible_entries(dataset_path)
 
         model_data_stds = None
         model_data_list = []
@@ -189,7 +274,7 @@ class Stability(MultiMethodMavispModule):
         # all methods are supported
         # there are no duplicated methods (possible since they are in different model dirs)
         for model in models:
-            method_dirs = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', model))
+            method_dirs = list_visible_entries(os.path.join(dataset_path, model))
             if not set(method_dirs).issubset(set(self.methods.keys())):
                 this_error = f"One or more {self.name} methods are not supported"
                 raise MAVISpMultipleError(warning=warnings,
@@ -202,11 +287,17 @@ class Stability(MultiMethodMavispModule):
                                                     critical=[MAVISpCriticalError(this_error)])
 
         for model in models:
-            method_dirs = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', model))
+            method_dirs = list_visible_entries(os.path.join(dataset_path, model))
 
             for method_dir in method_dirs:
-                model_averages, model_stds, model_data_conf, this_warnings = self.methods[method_dir].parse(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', model, method_dir))
+                method_path = os.path.join(dataset_path, model, method_dir)
+                self._check_method_directory(method_path, warnings)
+                model_averages, model_stds, model_data_conf, this_warnings = self.methods[method_dir].parse(method_path)
                 warnings += this_warnings
+                if declared is not None:
+                    self._validate_residue_range(
+                        method_dir, os.path.relpath(method_path, self.data_dir), model_averages, declared, warnings
+                    )
                 model_averages.columns = [ f"Stability ({self.methods[method_dir].version}, {self.methods[method_dir].unit})" ]
                 avg_col_name = model_averages.columns[0]
                 column_meta[avg_col_name] = { "version": self.methods[method_dir].version, "structure": model, "unit": self.methods[method_dir].unit, "std": False, }
@@ -268,8 +359,9 @@ class Stability(MultiMethodMavispModule):
             foldetta_mean = f'Stability (Foldetta from FoldX and Rosetta, {unit})'
             model_data[foldetta_mean] = model_data[[foldx_header, rosetta_header]].mean(axis=1)
             model_data.loc[~both_valid, foldetta_mean] = pd.NA
-            if not both_valid.all():
-                warnings.append(MAVISpWarningError("Some rows are missing FoldX or Rosetta values for Foldetta Mean. NA assigned."))
+            self._warn_missing_stability_mean(
+                warnings, model_data[[foldx_header, rosetta_header]], mutations, "Rosetta"
+            )
             # Add classification column for Foldetta
         else:
             warnings.append(MAVISpWarningError("Foldetta Mean could not be calculated because FoldX or Rosetta column is missing."))
@@ -287,8 +379,9 @@ class Stability(MultiMethodMavispModule):
             foldxrasp_mean = f'Stability (Foldetta from FoldX and RaSP, {unit})'
             model_data[foldxrasp_mean] = model_data[[foldx_header, rasp_header]].mean(axis=1)
             model_data.loc[~both_valid, foldxrasp_mean] = pd.NA
-            if not both_valid.all():
-                warnings.append(MAVISpWarningError("Some rows are missing FoldX or RaSP values for Mean (FoldX, RaSP). NA assigned."))
+            self._warn_missing_stability_mean(
+                warnings, model_data[[foldx_header, rasp_header]], mutations, "RaSP"
+            )
             # Add classification column for FoldX-RaSP mean
         else:
             warnings.append(MAVISpWarningError("Mean of FoldX and RaSP could not be calculated because FoldX or RaSP column is missing."))
@@ -369,6 +462,46 @@ class Stability(MultiMethodMavispModule):
         return 'Uncertain'
 
 class SimpleStability(Stability):
+    # Keep these folder-name rules aligned with STRUCTURE_MODEL_RULES in
+    # MAVISp_automatization's Snakefile.
+    _pdb_id = r"[1-9][A-Z0-9]{3}"
+    _model_patterns = {
+        "AFDB": r"v[3-6]",
+        "AF2": r"AF2",
+        "AF3": r"AF3",
+        "PDB": _pdb_id,
+        "Mod": rf"{_pdb_id}|AFDB|AF2|AF3",
+        "AlphaFill": r"v4|v6|AF3|AF2",
+    }
+
+    def _validate_folder_names(self, dataset_path):
+        source, _, residue_range = os.path.basename(dataset_path).partition("_")
+        def fail(path, detail):
+            relative = os.path.relpath(path, self.data_dir)
+            raise MAVISpMultipleError(warning=[], critical=[MAVISpCriticalError(
+                f"Invalid simple-mode stability layout at {relative}. {detail}"
+            )])
+
+        if not os.path.isdir(dataset_path):
+            fail(dataset_path, "Expected a dataset directory.")
+        if source not in self._model_patterns:
+            fail(dataset_path, f"Expected a structure source from {', '.join(self._model_patterns)}.")
+        if not re.fullmatch(r"[1-9][0-9]*-[1-9][0-9]*(?:_[1-9][0-9]*-[1-9][0-9]*)*", residue_range):
+            fail(dataset_path, "Expected a source followed by residue ranges, for example AFDB_10-20_30-40.")
+
+        source_path = os.path.join(dataset_path, source)
+        if list_visible_entries(dataset_path) != [source] or not os.path.isdir(source_path):
+            fail(dataset_path, f"Expected exactly one inner directory named {source!r}.")
+
+        models = list_visible_entries(source_path)
+        if not models:
+            fail(source_path, "Expected at least one model directory.")
+        pattern = rf"model_(?:{self._model_patterns[source]})"
+        for model in models:
+            model_path = os.path.join(source_path, model)
+            if not os.path.isdir(model_path) or re.fullmatch(pattern, model) is None:
+                fail(model_path, f"Expected a model directory matching {pattern!r} for {source}.")
+
     def ingest(self, mutations):
 
         self.data = pd.DataFrame({'mutations' : mutations}).set_index('mutations')
@@ -376,21 +509,25 @@ class SimpleStability(Stability):
         warnings = []
 
         this_error = "Stability folder has to contain only 1 dataset"
-        tmp = os.listdir(os.path.join(self.data_dir, self.module_dir))
+        tmp = list_visible_entries(os.path.join(self.data_dir, self.module_dir))
         if len(tmp) != 1:
             raise MAVISpMultipleError(warning=warnings,
                                       critical=[MAVISpCriticalError(this_error)])
+        self._validate_folder_names(os.path.join(self.data_dir, self.module_dir, tmp[0]))
 
-        structure_ID, residue_range = tmp[0].split("_", maxsplit=1)
+        dataset_path = os.path.join(self.data_dir, self.module_dir, tmp[0])
+        residue_range = tmp[0].partition("_")[2]
+        declared = (self._declared_residues(residue_range, os.path.relpath(dataset_path, self.data_dir))
+                    if not self._uses_construct_numbering() else None)
 
         # tmp is equal to the list of methods
-        tmp = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}'))
+        tmp = list_visible_entries(dataset_path)
 
         # We loop over the methods
         for method in tmp:
             # all_methods is a list of all the methods (Rosetta,FoldX,RaSP) in the folder, it is defined for every method (nmr, cabsflex...), so it is reset to an empty list and we can check if there are no duplicated methods (FoldX,Rosetta).
             all_methods = []
-            models = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', method))
+            models = list_visible_entries(os.path.join(dataset_path, method))
             model_data = pd.DataFrame({'mutations' : mutations}).set_index('mutations')
             model_data_list = []
             column_meta = {}
@@ -398,11 +535,13 @@ class SimpleStability(Stability):
             # all methods are supported
             # there are no duplicated methods (possible since they are in different model dirs)
             for model in models:
-                method_dirs = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', method, model))
+                method_dirs = list_visible_entries(os.path.join(dataset_path, method, model))
                 if not set(method_dirs).issubset(set(self.methods.keys())):
-                    this_error = f"One or more {self.name} methods are not supported"
-                    raise MAVISpMultipleError(warning=warnings,
-                                            critical=[MAVISpCriticalError(this_error)])
+                    unsupported = set(method_dirs).difference(self.methods)
+                    if unsupported:
+                        this_error = f"Unsupported {self.name} methods: {', '.join(sorted(unsupported))}"
+                        raise MAVISpMultipleError(warning=warnings,
+                                                  critical=[MAVISpCriticalError(this_error)])
                 all_methods.extend(method_dirs)
 
                 if len(all_methods) != len(set(all_methods)):
@@ -410,19 +549,21 @@ class SimpleStability(Stability):
                                 raise MAVISpMultipleError(warning=warnings,
                                                         critical=[MAVISpCriticalError(this_error)])
             for model in models:
-                method_dirs = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', method, model))
+                method_dirs = list_visible_entries(os.path.join(dataset_path, method, model))
                 for method_dir in method_dirs:
                     parser = self.methods[method_dir]
-                    method_path = os.path.join(
-                        self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}',
-                        method, model, method_dir,
-                    )
+                    method_path = os.path.join(dataset_path, method, model, method_dir)
+                    self._check_method_directory(method_path, warnings)
                     if isinstance(parser, (MutateXStability, RaSP)):
                         result = parser.parse(method_path, warn_missing_conformations=False)
                     else:
                         result = parser.parse(method_path)
                     model_data, model_stds, _, this_warnings = result
                     warnings += this_warnings
+                    if declared is not None:
+                        self._validate_residue_range(
+                            method_dir, os.path.relpath(method_path, self.data_dir), model_data, declared, warnings
+                        )
 
                     model_data.columns = [ f"Stability ({self.methods[method_dir].version}, {method}, {self.methods[method_dir].unit})" ]
                     main_col_name = model_data.columns[0]
@@ -483,8 +624,9 @@ class SimpleStability(Stability):
                 foldetta_mean = f'Stability (Foldetta from FoldX and Rosetta, {structure}, {unit})'
                 model_data[foldetta_mean] = model_data[[foldx_header, rosetta_header]].mean(axis=1)
                 model_data.loc[~both_valid, foldetta_mean] = pd.NA
-                if not both_valid.all():
-                    warnings.append(MAVISpWarningError("Some rows are missing FoldX or Rosetta values for Foldetta Mean. NA assigned."))
+                self._warn_missing_stability_mean(
+                    warnings, model_data[[foldx_header, rosetta_header]], mutations, "Rosetta"
+                )
                 # Add classification column for Foldetta
             else:
                 warnings.append(MAVISpWarningError("Foldetta Mean could not be calculated because FoldX or Rosetta column is missing."))
@@ -505,8 +647,9 @@ class SimpleStability(Stability):
                 foldxrasp_mean = f'Stability (Foldetta from FoldX and RaSP, {structure}, {unit})'
                 model_data[foldxrasp_mean] = model_data[[foldx_header, rasp_header]].mean(axis=1)
                 model_data.loc[~both_valid, foldxrasp_mean] = pd.NA
-                if not both_valid.all():
-                    warnings.append(MAVISpWarningError("Some rows are missing FoldX or RaSP values for Mean (FoldX, RaSP). NA assigned."))
+                self._warn_missing_stability_mean(
+                    warnings, model_data[[foldx_header, rasp_header]], mutations, "RaSP"
+                )
                 # Add classification column for FoldX-RaSP mean
             else:
                 warnings.append(MAVISpWarningError("Mean of FoldX and RaSP could not be calculated because FoldX or RaSP column is missing."))
@@ -1635,9 +1778,9 @@ class Splicing(MavispModule):
         ),
     }
 
-    def __init__(self, data_dir=None):
-        
-        super().__init__(data_dir)
+    def __init__(self, data_dir=None, *, entry_metadata=None):
+
+        super().__init__(data_dir, entry_metadata=entry_metadata)
 
     def _read_splicing_output(self, source, output_columns):
         """Read one predictor output and return a Mutation/HGVSg/type score lookup."""
@@ -1830,9 +1973,9 @@ class CancermutsTable(MavispModule):
     module_dir = "cancermuts"
     name = "cancermuts"
 
-    def __init__(self, data_dir=None):
+    def __init__(self, data_dir=None, *, entry_metadata=None):
 
-        super().__init__(data_dir)
+        super().__init__(data_dir, entry_metadata=entry_metadata)
 
     def _process_sources(self, row):
 
@@ -2038,9 +2181,9 @@ class EVE(MavispModule):
     module_dir = "eve"
     name = "eve"
 
-    def __init__(self, data_dir=None):
+    def __init__(self, data_dir=None, *, entry_metadata=None):
 
-        super().__init__(data_dir)
+        super().__init__(data_dir, entry_metadata=entry_metadata)
 
     def ingest(self, mutations):
         warnings = []
@@ -2834,6 +2977,69 @@ class ExperimentalData(MavispModule):
         if len(warnings) > 0:
             raise MAVISpMultipleError(warning=warnings,
                                       critical=[])
+
+class TransmembraneRegions(MavispModule):
+
+    module_dir = "transmembrane_regions"
+    name = "transmembrane_regions"
+    column = "In potential transmembrane region"
+
+    @staticmethod
+    def _input_error(detail):
+        return MAVISpMultipleError(
+            warning=[], critical=[MAVISpCriticalError(f"tm_regions.csv: {detail}")]
+        )
+
+    def ingest(self, mutations):
+        folder = os.path.join(self.data_dir, self.module_dir)
+        filename = os.path.join(folder, "tm_regions.csv")
+        required = {"protein_name", "uniprot", "tm_helices", "tm_regions", "is_TM", "reviewed"}
+        try:
+            table = pd.read_csv(filename, dtype=str, keep_default_na=False)
+        except (OSError, UnicodeError, pd.errors.ParserError, pd.errors.EmptyDataError) as exc:
+            detail = exc.strerror if isinstance(exc, OSError) else str(exc)
+            raise self._input_error(detail) from exc
+
+        aliases = {"PROTEIN": "protein_name", "UNIPROT": "uniprot"}
+        for alias, canonical in aliases.items():
+            if alias in table.columns and canonical in table.columns:
+                raise self._input_error(f"use either {alias} or {canonical}, not both")
+        table = table.rename(columns=aliases)
+
+        if not required.issubset(table.columns) or len(table) != 1:
+            raise self._input_error(f"expected one row with columns {', '.join(sorted(required))}")
+        row = table.iloc[0]
+        if row["is_TM"] not in {"YES", "NO"} or row["reviewed"] not in {"YES", "NO"}:
+            raise self._input_error("is_TM and reviewed must be YES or NO")
+
+        try:
+            helix_count = int(row["tm_helices"])
+        except ValueError as exc:
+            raise self._input_error("tm_helices must be an integer") from exc
+
+        regions = []
+        for interval in row["tm_regions"].split(";") if row["tm_regions"] else []:
+            match = re.fullmatch(r"([1-9][0-9]*)-([1-9][0-9]*)", interval.strip())
+            if match is None:
+                raise self._input_error(f"invalid transmembrane range {interval!r}")
+            start, end = map(int, match.groups())
+            if start > end:
+                raise self._input_error(f"invalid transmembrane range {interval!r}")
+            if regions and start <= regions[-1][1]:
+                raise self._input_error(
+                    f"transmembrane ranges must be sorted and non-overlapping at {interval!r}"
+                )
+            regions.append((start, end))
+        if helix_count != len(regions) or (row["is_TM"] == "YES") != bool(regions):
+            raise self._input_error("tm_helices and is_TM must agree with tm_regions")
+
+        flags = []
+        for mutation in mutations:
+            position = int(mutation[1:-1])
+            flags.append(any(start <= position <= end for start, end in regions))
+        self.data = pd.DataFrame({self.column: flags}, index=pd.Index(mutations, name="mutations"))
+        self.metadata = {"reviewed": row["reviewed"]}
+
 
 class Pfam(MavispModule):
 

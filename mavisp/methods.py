@@ -15,9 +15,12 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+from pathlib import Path
+
 import pandas as pd
 import numpy as np
 from mavisp.error import *
+from mavisp.utils import COFACTOR_METADATA_VALUES, PDB_ACCESSION, list_visible_entries
 import os
 import re
 
@@ -117,6 +120,46 @@ class MutateXStability(Method):
 
         return averages_df, stds_df, conf_mutation_data, warnings
 
+INTERACTOR_STRUCTURE_SOURCES = (
+    "AFDB", "AFmulti", "AFmulti-Huri", "AFmulti-HuMAP",
+    "AFmulti-predictomes", "PDB_ID", "Mod", "Mod-AF2", "Mod-AFDB",
+    "Mod-AF3", "AF3",
+)
+_source_codes = "|".join(map(re.escape, INTERACTOR_STRUCTURE_SOURCES))
+_cofactor_codes = "|".join(map(re.escape, COFACTOR_METADATA_VALUES))
+# Examples: MDM2_AFmulti, MDM2_2OCJ, MDM2_2OCJ-ZN, X_Mod-1ABC-2DEF, ATG9A_7JLP-AB.
+_interactor_folder_pattern = re.compile(
+    rf"(?:[^/]+_)?(?:{_source_codes}|Mod(?:-{PDB_ACCESSION})+|"
+    rf"{PDB_ACCESSION}(?:-(?:{_cofactor_codes}|[A-Z]{{1,2}}))?)"
+)
+
+
+def _list_interactor_folders(dir_path):
+    entries = sorted(list_visible_entries(dir_path))
+    misplaced = [name for name in entries
+                 if not os.path.isdir(os.path.join(dir_path, name))]
+    if misplaced:
+        message = (f"Expected an interactor subfolder under {Path(dir_path).name}. "
+                   f"Move these entries into the appropriate interactor subfolder: "
+                   f"{', '.join(misplaced)}")
+        raise MAVISpMultipleError(critical=[MAVISpCriticalError(message)], warning=[])
+    if not entries:
+        message = f"No interactor subfolders found under {Path(dir_path).name}"
+        raise MAVISpMultipleError(critical=[MAVISpCriticalError(message)], warning=[])
+    invalid_sources = [name for name in entries
+                       if not _interactor_folder_pattern.fullmatch(name)]
+    if invalid_sources:
+        allowed = ", ".join(INTERACTOR_STRUCTURE_SOURCES)
+        cofactors = ", ".join(COFACTOR_METADATA_VALUES)
+        message = (f"Invalid or missing interactor_structure_source under {Path(dir_path).name}: "
+                   f"{', '.join(invalid_sources)}. Use <source> or <interactor>_<source>. "
+                   f"Accepted sources: {allowed}, Mod-<PDB ID>[-<PDB ID>...], "
+                   f"or a <PDB ID> with an optional hyphen followed by one or two uppercase "
+                   f"chain letters or a cofactor code. Accepted cofactor codes: {cofactors}.")
+        raise MAVISpMultipleError(critical=[MAVISpCriticalError(message)], warning=[])
+    return entries
+
+
 class MutateXBinding(Method):
     unit = "kcal/mol"
     type = "Local Int."
@@ -203,21 +246,17 @@ class MutateXBinding(Method):
         warnings = []
         all_data = None
 
-        interactors = os.listdir(dir_path) # list of subfolders in dir_path
-        self.interactors = interactors # store interactors in the instance variable
-
-        if len(interactors) == 0:
-            raise MAVISpMultipleError(critical=[MAVISpCriticalError("no interactor folders found")],
-                                      warning=warnings)
+        interactors = _list_interactor_folders(dir_path)
+        self.interactors = interactors
 
         for interactor in interactors:
 
             interactor_dir = os.path.join(dir_path, interactor)
-            mutatex_files = os.listdir(interactor_dir)
+            mutatex_files = list_visible_entries(interactor_dir)
 
             # expect energies.csv file per interactor
             if self.averages_filename not in mutatex_files:
-                this_error = f"energies.csv file not found in {interactor_dir}"
+                this_error = f"energies.csv file not found in {interactor}"
                 raise MAVISpMultipleError(warning=warnings,
                                           critical=[MAVISpCriticalError(this_error)])
 
@@ -418,19 +457,15 @@ class RosettaDDGPredictionBinding(RosettaDDGPredictionStability):
 
         warnings = []
 
-        interactors = os.listdir(dir_path)
+        interactors = _list_interactor_folders(dir_path)
         self.interactors = interactors
-
-        if len(interactors) == 0:
-            raise MAVISpMultipleError(critical=[MAVISpCriticalError("no interactor folders found")],
-                                      warning=[])
 
         all_data = None
 
         for interactor in interactors:
 
             interactor_dir = os.path.join(dir_path, interactor)
-            rosetta_files = os.listdir(interactor_dir)
+            rosetta_files = list_visible_entries(interactor_dir)
 
             # Identify the correct files
             agg_file = None
@@ -466,7 +501,7 @@ class RosettaDDGPredictionBinding(RosettaDDGPredictionStability):
                 mutation_data = None
                 for c, conformer_dir in enumerate(rosetta_files):
 
-                    conformer_files = os.listdir(os.path.join(interactor_dir, conformer_dir))
+                    conformer_files = list_visible_entries(os.path.join(interactor_dir, conformer_dir))
 
                     if len(conformer_files) != 1:
                         text = "only one file per conformer is supported for RosettaDDGPrediction"
@@ -487,7 +522,7 @@ class RosettaDDGPredictionBinding(RosettaDDGPredictionStability):
                                               f'{self.type} (Binding with {interactor}, {self.complex_status}, {self.version}, {self.unit}, st. dev.)' : mutation_data.std(axis=1)})
 
             else:
-                text = f"dataset {interactor_dir} did not contain an expected folder structure"
+                text = f"dataset {interactor} did not contain an expected folder structure"
                 raise MAVISpMultipleError(critical=[MAVISpCriticalError(text)],
                                             warning=warnings)
 
@@ -553,8 +588,10 @@ class AlloSigma(Method):
         filt = filt.explode('mutations')
         filt = filt.set_index('mutations')
 
-        # remove columns not be considered, if present
-        for c in ['n_mutations', 'avg_dG', 'index']:
+        mean = pd.to_numeric(filt.pop('avg_dG')).round(3) if 'avg_dG' in filt else None
+
+        # Keep summary columns separate from response residue energies.
+        for c in ['n_mutations', 'index']:
             if c in filt.columns:
                 filt = filt.drop(columns=c)
 
@@ -566,7 +603,7 @@ class AlloSigma(Method):
         if len(forbidden_cols) > 0:
             raise KeyError(f"column names {', '.join(forbidden_cols)} are not in the expected residue format")
 
-        return filt
+        return filt, mean
 
     def _parse_allosigma2_mutation_file(self, fname):
 
@@ -593,6 +630,7 @@ class AlloSigma(Method):
                         warning=[])
 
         allosigma2_data = []
+        consequence_labels = {}
 
         for dirname, allosigma2_files in allosigma2_domains.items():
 
@@ -629,15 +667,18 @@ class AlloSigma(Method):
                 if suffix not in available_suffixes:
                     available_suffixes.append(suffix)
 
+            mean_columns = []
+
             # parse each discovered suffix
             for suffix in available_suffixes:
-                data = {}
+                data = dict.fromkeys(self.directions)
+                means = {}
 
                 for direction in self.directions:
                     fname = f"filtered_{direction}_{suffix}.tsv"
                     if fname in allosigma2_files:
                         try:
-                            data[direction] = self._parse_allosigma2_energy_table(
+                            data[direction], means[direction] = self._parse_allosigma2_energy_table(
                                 os.path.join(allosigma2_dir, dirname, fname))
                         except Exception as e:
                             this_error = (
@@ -646,8 +687,6 @@ class AlloSigma(Method):
                             raise MAVISpMultipleError(
                                 warning=warnings,
                                 critical=[MAVISpCriticalError(this_error)])
-                    else:
-                        data[direction] = None
 
                 all_mut[suffix] = all_mut.apply(
                     self._process_allosigma2_tables,
@@ -656,17 +695,28 @@ class AlloSigma(Method):
                     cutoff=2,
                     axis=1)
 
-            all_mut = all_mut[["mutations", "allosigma-mode"] + available_suffixes]
+                consequence_labels[suffix] = self._get_dataset_label(suffix)
+                label = self.dataset_aliases.get(suffix, suffix.replace('_', ' '))
+                mean_column = f"AlloSigMA {self.version} mean deltag at affected residues (kcal/mol) - {label}"
+                mean_columns.append(mean_column)
+                all_mut[mean_column] = np.nan
+                for direction, mean in means.items():
+                    if mean is not None:
+                        selected = all_mut["allosigma-mode"].eq(direction.upper())
+                        all_mut.loc[selected, mean_column] = all_mut.loc[selected, "mutations"].map(mean)
+
+            all_mut = all_mut[["mutations", "allosigma-mode"] + available_suffixes + mean_columns]
             all_mut = all_mut.set_index("mutations")
             
             allosigma2_data.append(all_mut)
 
         out_data = pd.concat(allosigma2_data, axis=0)
 
-        rename_scheme = {suffix: self._get_dataset_label(suffix) for suffix in available_suffixes}
-        rename_scheme["allosigma-mode"] = f"AlloSigMA {self.version} mutation type"
+        consequence_labels["allosigma-mode"] = f"AlloSigMA {self.version} mutation type"
+        categorical = list(consequence_labels)
+        out_data[categorical] = out_data[categorical].fillna("-")
 
-        return out_data.rename(columns=rename_scheme).fillna("-"), warnings
+        return out_data.rename(columns=consequence_labels), warnings
 
 class RaSP(Method):
 

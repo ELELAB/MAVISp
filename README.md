@@ -315,6 +315,64 @@ the `test_output` folder will now contain the output of the command. A reference
 output for this command can be found in the `test_data/mavisp_web_server/` folder.
 The execution should complete in a few seconds.
 
+## Local interaction structure sources
+
+Place results under `<local interaction module>/<method>/<interactor>/`.
+A method folder must contain at least one interactor subfolder. Visible files
+placed directly in the method folder cause an ingestion error. Entries whose
+names start with `.` are ignored.
+
+The interactor folder name must end with the structure source. Use
+`<interactor>_<source>` or just `<source>` when there is no separate interactor
+label. The following source values are case-sensitive.
+
+| Value | Structure source |
+| --- | --- |
+| `AFDB` | AlphaFold Protein Structure Database |
+| `AFmulti` | AlphaFold-Multimer |
+| `AFmulti-Huri` | AlphaFold-Multimer model for a HuRI interaction |
+| `AFmulti-HuMAP` | AlphaFold-Multimer model for a HuMAP interaction |
+| `AFmulti-predictomes` | AlphaFold-Multimer model from Predictomes |
+| `PDB_ID` | Experimental structure from the Protein Data Bank |
+| `Mod` | Model built with MODELLER |
+| `Mod-AF2` | MODELLER model based on an AlphaFold 2 template |
+| `Mod-AFDB` | MODELLER model based on an AlphaFold Protein Structure Database template |
+| `Mod-AF3` | MODELLER model based on an AlphaFold 3 template |
+| `AF3` | AlphaFold 3 |
+
+`PDB_ID` is the source category for experimental structures and is accepted as
+a folder suffix for legacy entries. For new entries, use the actual PDB
+accession in the folder name, for example `MDM2_2OCJ`.
+
+To distinguish interfaces from the same PDB accession, append a hyphen and
+one or two uppercase chain letters only. For example, use `BCL2L1_6LHD-A` and
+`BCL2L1_6LHD-B` for separate chains, or `ATG9A_7JLP-AB` and
+`ATG9A_7JLP-AC` for separate chain pairs. The folder name is validated
+without assigning a meaning to the suffix, so a suffix such as `ZN` can
+also match a cofactor code.
+
+An experimental structure identifier can include a cofactor state using
+`<PDB ID>-<cofactor code>`. Its source category is
+`PDB_ID`. Use the separate cofactor vocabulary below, which covers the
+values accepted by `cofactors_in_structure`. Use the short code in the
+identifier and the corresponding metadata value in `cofactors_in_structure`.
+
+| Identifier code | Metadata value |
+| --- | --- |
+| `ADP`, `ATP`, `GDP`, `GTP`, `NADH`, `FADH` | Same as the identifier code |
+| `NAD+`, `FAD+` | Same as the identifier code |
+| `ZN`, `MG`, `CA`, `MN` | `Zn2+`, `Mg2+`, `Ca2+`, `Mn2+`, respectively |
+| `FE2`, `FE3` | `Fe2+`, `Fe3+`, respectively |
+
+For a MODELLER structure with known templates, append the template PDB IDs to
+`Mod`, separated by hyphens, in the recorded template order. Use uppercase
+accessions without chain suffixes. The format supports one or more template IDs.
+For a predicted template from AF2, AFDB, or AF3, use the complete source value
+`Mod-AF2`, `Mod-AFDB`, or `Mod-AF3`, respectively. Use plain `Mod` when
+the template provenance is unavailable.
+
+Retain template chain assignments in the model provenance when available.
+
 ## Additional instructions
 
 The MAVISp modules can have 4 possible states:
