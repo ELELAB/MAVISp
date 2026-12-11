@@ -18,7 +18,7 @@ import os
 
 
 def list_visible_entries(directory):
-    return [name for name in os.listdir(directory) if not name.startswith(".")]
+    return sorted(name for name in os.listdir(directory) if not name.startswith("."))
 
 
 three_to_one = { 'ALA' : 'A',
