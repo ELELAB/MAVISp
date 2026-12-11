@@ -326,6 +326,22 @@ MAVISp exports the table and optional source provenance under
 `interactome/<protein>/`. The dedicated **Interactome** page lists proteins from
 `interactome/index.csv` and displays their interaction tables.
 
+### Test the TP53 interactome locally
+
+The bundled web test database already contains the TP53 interactome. Follow
+[Running the app locally - test dataset](#running-the-app-locally---test-dataset),
+then open **Interactome** and select **TP53**.
+
+To also test the CLI export, run these commands from the repository root after
+installing this checkout in your active Python environment. Use a fresh output directory.
+
+```bash
+mavisp -d test_data/mavisp_python_package -p TP53 -o tp53_interactome_test
+export MAVISP_DATABASE_PATH="$PWD"
+export MAVISP_DATABASE_NAME=tp53_interactome_test
+python -m streamlit run Welcome.py
+```
+
 ## Local interaction structure sources
 
 Place results under `<local interaction module>/<method>/<interactor>/`.
@@ -382,20 +398,8 @@ For a predicted template from AF2, AFDB, or AF3, use the complete source value
 `Mod-AF2`, `Mod-AFDB`, or `Mod-AF3`, respectively. Use plain `Mod` when
 the template provenance is unavailable.
 
-<<<<<<< HEAD
 Retain template chain assignments in the model provenance when available.
-=======
-## Protein interactome
 
-The interactome is a protein-level resource shared by simple and ensemble mode.
-Place an optional interaction table at
-`<protein>/interactome/interactions/interactions.csv`. A `metadata.yaml` beside
-the table can record Mentha and STRING source versions or snapshot dates.
-
-MAVISp exports the table and optional source provenance under
-`interactome/<protein>/`. The dedicated **Interactome** page lists proteins from
-`interactome/index.csv` and displays their interaction tables.
->>>>>>> b6f927c35dfd5a346b9b9647661b1e543d66f24c
 
 ## Additional instructions
 
