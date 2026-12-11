@@ -25,7 +25,7 @@ import os
 from importlib.resources import as_file, files
 import pandas as pd
 from mavisp.methods import *
-from mavisp.utils import three_to_one, three_to_one_hgvsp
+from mavisp.utils import list_visible_entries, three_to_one, three_to_one_hgvsp
 from collections import defaultdict
 import logging as log
 import re
@@ -33,11 +33,12 @@ import numbers
 import yaml
 
 class MavispModule(object):
-    def __init__(self, data_dir=None, module_dir=None, stop_at='critical'):
+    def __init__(self, data_dir=None, module_dir=None, stop_at='critical', *, entry_metadata=None):
 
         self.data_dir = data_dir
         self.data = None
         self.metadata = None
+        self.entry_metadata = {} if entry_metadata is None else entry_metadata
 
         if module_dir is not None:
             self.module_dir = module_dir
@@ -83,13 +84,14 @@ class MavispMultiEnsembleModule(MavispModule):
 
         self.ensembles = {}
 
-        ensembles = os.listdir(os.path.join(self.data_dir, self.module_dir))
+        ensembles = list_visible_entries(os.path.join(self.data_dir, self.module_dir))
 
         for ensemble in ensembles:
             base_module_dir = os.path.join(self.module_dir, ensemble)
 
-            self.ensembles[ensemble] = self.base_module(self.data_dir,
-                                                        module_dir=base_module_dir)
+            self.ensembles[ensemble] = self.base_module(
+                self.data_dir, module_dir=base_module_dir, entry_metadata=self.entry_metadata,
+            )
 
     def ingest(self, mutations):
 
@@ -122,16 +124,15 @@ class MavispMultiEnsembleModule(MavispModule):
                                     critical=list())
 
 class MultiMethodMavispModule(MavispModule):
-    def __init__(self, data_dir=None, module_dir=None):
+    def __init__(self, data_dir=None, module_dir=None, *, entry_metadata=None):
 
-        super().__init__(data_dir, module_dir)
+        super().__init__(data_dir, module_dir, entry_metadata=entry_metadata)
 
     def _check_method_directory(self, method_path, warnings):
-        with os.scandir(method_path) as entries:
-            if not any(not entry.name.startswith(".") for entry in entries):
-                relative_path = os.path.relpath(method_path, self.data_dir)
-                error = MAVISpCriticalError(f"Method directory is empty: {relative_path}")
-                raise MAVISpMultipleError(warning=warnings, critical=[error])
+        if not list_visible_entries(method_path):
+            relative_path = os.path.relpath(method_path, self.data_dir)
+            error = MAVISpCriticalError(f"Method directory is empty: {relative_path}")
+            raise MAVISpMultipleError(warning=warnings, critical=[error])
 
     def ingest(self, mutations):
 
@@ -139,7 +140,7 @@ class MultiMethodMavispModule(MavispModule):
 
         warnings = []
 
-        method_dirs = os.listdir(os.path.join(self.data_dir, self.module_dir))
+        method_dirs = list_visible_entries(os.path.join(self.data_dir, self.module_dir))
         method_dirs = [ d for d in method_dirs if os.path.isdir(os.path.join(self.data_dir, self.module_dir, d)) ]
 
         if not set(method_dirs).issubset(set(self.methods.keys())):
@@ -168,6 +169,59 @@ class Stability(MultiMethodMavispModule):
                'rasp'                        : RaSP(version='RaSP'),
                'thermompnn': ThermoMPNN(version='ThermoMPNN')}
 
+    def _uses_construct_numbering(self):
+        # A designed linker can change the numbering of a modelled construct.
+        source = self.entry_metadata.get("structure_source")
+        linker = self.entry_metadata.get("linker_design")
+        return source == "Mod" and isinstance(linker, (bool, np.bool_)) and bool(linker)
+
+    @staticmethod
+    def _declared_residues(residue_range, dataset_path):
+        positions = set()
+        for interval in residue_range.split('_'):
+            match = re.fullmatch(r'([0-9]+)-([0-9]+)', interval)
+            if match:
+                start, end = map(int, match.groups())
+                if start > 0 and end >= start:
+                    positions.update(range(start, end + 1))
+                    continue
+            raise MAVISpMultipleError(warning=[], critical=[MAVISpCriticalError(
+                f"Invalid stability residue range {interval!r} in {dataset_path}"
+            )])
+        return positions
+
+    @staticmethod
+    def _format_residue_ranges(positions):
+        ranges = []
+        for position in sorted(positions):
+            if ranges and position == ranges[-1][1] + 1:
+                ranges[-1][1] = position
+            else:
+                ranges.append([position, position])
+        return ', '.join(str(start) if start == end else f'{start}-{end}'
+                         for start, end in ranges)
+
+    @classmethod
+    def _validate_residue_range(cls, method, method_path, data, declared, warnings):
+        # Rosetta can also report position-only labels, such as G469.
+        suffix = r'[A-Za-z]?' if method.startswith('rosetta_') else r'[A-Za-z]'
+        observed = set()
+        for mutation in data.index:
+            match = re.fullmatch(r'[A-Za-z]([0-9]+)' + suffix, str(mutation).strip())
+            if match is None:
+                raise MAVISpMultipleError(warning=warnings, critical=[MAVISpCriticalError(
+                    f"Invalid stability mutation label {mutation!r} in {method_path}"
+                )])
+            observed.add(int(match[1]))
+
+        unexpected = observed - declared
+        if unexpected:
+            raise MAVISpMultipleError(warning=warnings, critical=[MAVISpCriticalError(
+                f"Stability residue range mismatch in {method_path} ({method}): "
+                f"out-of-range residues: {cls._format_residue_ranges(unexpected)}"
+            )])
+
+
     @staticmethod
     def _warn_missing_stability_mean(warnings, source_values, mutations, other_method):
         requested = source_values.reindex(pd.Index(mutations).unique())
@@ -193,21 +247,24 @@ class Stability(MultiMethodMavispModule):
 
         warnings = []
 
-        tmp = os.listdir(os.path.join(self.data_dir, self.module_dir))
+        tmp = list_visible_entries(os.path.join(self.data_dir, self.module_dir))
 
         if len(tmp) != 1:
             this_error = "Stability folder has to contain only 1 dataset"
             raise MAVISpMultipleError(warning=warnings,
                                       critical=[MAVISpCriticalError(this_error)])
 
-        structure_ID, residue_range = tmp[0].split("_", maxsplit=1)
+        dataset_path = os.path.join(self.data_dir, self.module_dir, tmp[0])
+        residue_range = tmp[0].partition("_")[2]
+        declared = (self._declared_residues(residue_range, os.path.relpath(dataset_path, self.data_dir))
+                    if not self._uses_construct_numbering() else None)
 
         # tmp is equal to the list of methods
-        tmp = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}'))
+        tmp = list_visible_entries(dataset_path)
 
         # all_methods is a list of all the methods (Rosetta,FoldX,RaSP) in the folder, it is defined for every method (nmr, cabsflex...), so it is reset to an empty list and we can check if there are no duplicated methods (FoldX,Rosetta).
         all_methods = []
-        models = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}'))
+        models = list_visible_entries(dataset_path)
 
         model_data_stds = None
         model_data_list = []
@@ -217,7 +274,7 @@ class Stability(MultiMethodMavispModule):
         # all methods are supported
         # there are no duplicated methods (possible since they are in different model dirs)
         for model in models:
-            method_dirs = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', model))
+            method_dirs = list_visible_entries(os.path.join(dataset_path, model))
             if not set(method_dirs).issubset(set(self.methods.keys())):
                 this_error = f"One or more {self.name} methods are not supported"
                 raise MAVISpMultipleError(warning=warnings,
@@ -230,15 +287,17 @@ class Stability(MultiMethodMavispModule):
                                                     critical=[MAVISpCriticalError(this_error)])
 
         for model in models:
-            method_dirs = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', model))
+            method_dirs = list_visible_entries(os.path.join(dataset_path, model))
 
             for method_dir in method_dirs:
-                method_path = os.path.join(
-                    self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', model, method_dir,
-                )
+                method_path = os.path.join(dataset_path, model, method_dir)
                 self._check_method_directory(method_path, warnings)
                 model_averages, model_stds, model_data_conf, this_warnings = self.methods[method_dir].parse(method_path)
                 warnings += this_warnings
+                if declared is not None:
+                    self._validate_residue_range(
+                        method_dir, os.path.relpath(method_path, self.data_dir), model_averages, declared, warnings
+                    )
                 model_averages.columns = [ f"Stability ({self.methods[method_dir].version}, {self.methods[method_dir].unit})" ]
                 avg_col_name = model_averages.columns[0]
                 column_meta[avg_col_name] = { "version": self.methods[method_dir].version, "structure": model, "unit": self.methods[method_dir].unit, "std": False, }
@@ -415,10 +474,6 @@ class SimpleStability(Stability):
         "AlphaFill": r"v4|v6|AF3|AF2",
     }
 
-    @staticmethod
-    def _visible_entries(names):
-        return [name for name in names if not name.startswith(".")]
-
     def _validate_folder_names(self, dataset_path):
         source, _, residue_range = os.path.basename(dataset_path).partition("_")
         def fail(path, detail):
@@ -435,10 +490,10 @@ class SimpleStability(Stability):
             fail(dataset_path, "Expected a source followed by residue ranges, for example AFDB_10-20_30-40.")
 
         source_path = os.path.join(dataset_path, source)
-        if self._visible_entries(os.listdir(dataset_path)) != [source] or not os.path.isdir(source_path):
+        if list_visible_entries(dataset_path) != [source] or not os.path.isdir(source_path):
             fail(dataset_path, f"Expected exactly one inner directory named {source!r}.")
 
-        models = self._visible_entries(os.listdir(source_path))
+        models = list_visible_entries(source_path)
         if not models:
             fail(source_path, "Expected at least one model directory.")
         pattern = rf"model_(?:{self._model_patterns[source]})"
@@ -454,53 +509,50 @@ class SimpleStability(Stability):
         warnings = []
 
         this_error = "Stability folder has to contain only 1 dataset"
-        tmp = self._visible_entries(os.listdir(os.path.join(self.data_dir, self.module_dir)))
+        tmp = list_visible_entries(os.path.join(self.data_dir, self.module_dir))
         if len(tmp) != 1:
             raise MAVISpMultipleError(warning=warnings,
                                       critical=[MAVISpCriticalError(this_error)])
         self._validate_folder_names(os.path.join(self.data_dir, self.module_dir, tmp[0]))
 
-        structure_ID, residue_range = tmp[0].split("_", maxsplit=1)
+        dataset_path = os.path.join(self.data_dir, self.module_dir, tmp[0])
+        residue_range = tmp[0].partition("_")[2]
+        declared = (self._declared_residues(residue_range, os.path.relpath(dataset_path, self.data_dir))
+                    if not self._uses_construct_numbering() else None)
 
         # tmp is equal to the list of methods
-        tmp = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}'))
+        tmp = list_visible_entries(dataset_path)
 
         # We loop over the methods
-        for method in self._visible_entries(tmp):
+        for method in tmp:
             # all_methods is a list of all the methods (Rosetta,FoldX,RaSP) in the folder, it is defined for every method (nmr, cabsflex...), so it is reset to an empty list and we can check if there are no duplicated methods (FoldX,Rosetta).
             all_methods = []
-            models = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', method))
+            models = list_visible_entries(os.path.join(dataset_path, method))
             model_data = pd.DataFrame({'mutations' : mutations}).set_index('mutations')
-            models = self._visible_entries(models)
             model_data_list = []
             column_meta = {}
         # check that:
             # all methods are supported
             # there are no duplicated methods (possible since they are in different model dirs)
             for model in models:
-                method_dirs = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', method, model))
+                method_dirs = list_visible_entries(os.path.join(dataset_path, method, model))
                 if not set(method_dirs).issubset(set(self.methods.keys())):
-                    unsupported = set(self._visible_entries(method_dirs)).difference(self.methods)
+                    unsupported = set(method_dirs).difference(self.methods)
                     if unsupported:
                         this_error = f"Unsupported {self.name} methods: {', '.join(sorted(unsupported))}"
                         raise MAVISpMultipleError(warning=warnings,
                                                   critical=[MAVISpCriticalError(this_error)])
-                all_methods.extend(self._visible_entries(method_dirs))
+                all_methods.extend(method_dirs)
 
                 if len(all_methods) != len(set(all_methods)):
                                 this_error = f"Only using one single instance of any given method is supported"
                                 raise MAVISpMultipleError(warning=warnings,
                                                         critical=[MAVISpCriticalError(this_error)])
             for model in models:
-                method_dirs = os.listdir(os.path.join(self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}', method, model))
+                method_dirs = list_visible_entries(os.path.join(dataset_path, method, model))
                 for method_dir in method_dirs:
-                    if method_dir.startswith("."):
-                        continue
                     parser = self.methods[method_dir]
-                    method_path = os.path.join(
-                        self.data_dir, self.module_dir, f'{structure_ID}_{residue_range}',
-                        method, model, method_dir,
-                    )
+                    method_path = os.path.join(dataset_path, method, model, method_dir)
                     self._check_method_directory(method_path, warnings)
                     if isinstance(parser, (MutateXStability, RaSP)):
                         result = parser.parse(method_path, warn_missing_conformations=False)
@@ -508,6 +560,10 @@ class SimpleStability(Stability):
                         result = parser.parse(method_path)
                     model_data, model_stds, _, this_warnings = result
                     warnings += this_warnings
+                    if declared is not None:
+                        self._validate_residue_range(
+                            method_dir, os.path.relpath(method_path, self.data_dir), model_data, declared, warnings
+                        )
 
                     model_data.columns = [ f"Stability ({self.methods[method_dir].version}, {method}, {self.methods[method_dir].unit})" ]
                     main_col_name = model_data.columns[0]
@@ -1722,9 +1778,9 @@ class Splicing(MavispModule):
         ),
     }
 
-    def __init__(self, data_dir=None):
-        
-        super().__init__(data_dir)
+    def __init__(self, data_dir=None, *, entry_metadata=None):
+
+        super().__init__(data_dir, entry_metadata=entry_metadata)
 
     def _read_splicing_output(self, source, output_columns):
         """Read one predictor output and return a Mutation/HGVSg/type score lookup."""
@@ -1917,9 +1973,9 @@ class CancermutsTable(MavispModule):
     module_dir = "cancermuts"
     name = "cancermuts"
 
-    def __init__(self, data_dir=None):
+    def __init__(self, data_dir=None, *, entry_metadata=None):
 
-        super().__init__(data_dir)
+        super().__init__(data_dir, entry_metadata=entry_metadata)
 
     def _process_sources(self, row):
 
@@ -2125,9 +2181,9 @@ class EVE(MavispModule):
     module_dir = "eve"
     name = "eve"
 
-    def __init__(self, data_dir=None):
+    def __init__(self, data_dir=None, *, entry_metadata=None):
 
-        super().__init__(data_dir)
+        super().__init__(data_dir, entry_metadata=entry_metadata)
 
     def ingest(self, mutations):
         warnings = []
