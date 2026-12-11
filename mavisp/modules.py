@@ -2255,7 +2255,45 @@ class AlphaFoldMetadata(MavispModule):
             raise MAVISpMultipleError(warning=warnings,
                                       critical=[MAVISpCriticalError(this_error)])
 
-        afmd['resname'] = afmd.apply(lambda r: three_to_one[r['resname']], axis=1)
+        names = afmd['resname']
+        invalid = names[~names.isin(three_to_one)].fillna('<missing>')
+        if not invalid.empty:
+            unknown = ', '.join(sorted(set(invalid.astype(str))))
+            this_error = f"Unknown residue names in {af_file}: {unknown}"
+            raise MAVISpMultipleError(warning=warnings,
+                                      critical=[MAVISpCriticalError(this_error)])
+        afmd['resname'] = names.map(three_to_one)
+        model_residues = defaultdict(set)
+        for position, residue in zip(afmd['resnum'], afmd['resname']):
+            model_residues[position].add(residue)
+
+        requested_sites = {(int(mut[1:-1]), mut[0]) for mut in mutations}
+        mismatches = defaultdict(set)
+        for position, residue in requested_sites:
+            if position in model_residues and residue not in model_residues[position]:
+                mismatches[position].add(residue)
+
+        outside = sorted({position for position, _ in requested_sites if position not in model_residues})
+        if outside:
+            examples = ', '.join(map(str, outside[:5]))
+            warnings.append(MAVISpWarningError(
+                f"{len(outside)} mutated position(s) are outside AlphaFold coverage in {af_file} "
+                f"(e.g. {examples}). AlphaFold annotations are unavailable at these positions."
+            ))
+
+        if mismatches:
+            examples = ', '.join(
+                f"{position} (mutation list {'/'.join(sorted(mismatches[position]))}, "
+                f"model {'/'.join(sorted(model_residues[position]))})"
+                for position in sorted(mismatches)[:5]
+            )
+            this_error = (
+                f"Wild-type residues disagree at {len(mismatches)} site(s) in {af_file}. "
+                f"First affected sites: {examples}."
+            )
+            raise MAVISpMultipleError(warning=warnings,
+                                      critical=[MAVISpCriticalError(this_error)])
+
         nres = afmd.shape[0]
         afmd = afmd.iloc[np.arange(nres).repeat(len(three_to_one))]
         afmd['alt_aa'] = list(three_to_one.values()) * nres
@@ -2265,15 +2303,10 @@ class AlphaFoldMetadata(MavispModule):
         afmd = afmd.rename(columns={'pLDDT'    : 'AlphaFold2 model pLDDT score',
                                     'secstruc' : 'AlphaFold2 model secondary structure'})
 
-        if not set(mutations).issubset(set(afmd.index)):
-            diff = set(mutations).difference(set(afmd.index))
-            warnings.append(MAVISpWarningError(f"The following mutations had a wild-type residue that did not correspond to the wild-type residue in the AF model: {diff}"))
-
         self.data = afmd
 
-        if len(warnings) > 0:
-            raise MAVISpMultipleError(warning=warnings,
-                                      critical=[])
+        if warnings:
+            raise MAVISpMultipleError(warning=warnings, critical=[])
 
 class DeMaSk(MavispModule):
 
