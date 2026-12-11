@@ -17,7 +17,7 @@
 
 import streamlit as st
 import pandas as pd
-from streamlit_utils import add_mavisp_logo, add_affiliation_logo
+from streamlit_utils import INTERACTOME_COLUMN_LABELS, add_mavisp_logo, add_affiliation_logo
 st.set_page_config(layout="wide",
     page_title="Documentation",
     page_icon="📖")
@@ -471,10 +471,9 @@ st.write("""In addition, for RaSP and FoldX5 stability calculations performed in
 
 st.subheader("Interactome")
 
-st.write("""When available, the Interactome panel shows the same protein-level table in simple and
-ensemble mode, with one row per interaction partner. It combines interaction evidence from Mentha
-and STRING with structural annotations from PDBminer. The panel shows the source version or snapshot
-date when it has been recorded.""")
+st.write("""The Interactome page shows protein-level interaction tables shared by simple and ensemble mode,
+with one row per interaction partner. It combines evidence from Mentha and STRING with structural
+annotations from PDBminer. The page shows the source version or snapshot date when recorded.""")
 
 data = [
     ("Target_Uniprot_AC", "UniProt accession of the selected protein."),
@@ -487,7 +486,10 @@ data = [
     ("PDBminer_complexes_structure", "PDB identifiers from the PDBminer complex analysis, when available."),
     ("PDBminer_structure", "PDB identifiers for protein complexes listed by PDBminer, when available."),
 ]
-st.dataframe(pd.DataFrame(data, columns=["Column", "Description"]))
+st.dataframe(pd.DataFrame(
+    [(INTERACTOME_COLUMN_LABELS[field], field, description) for field, description in data],
+    columns=["Displayed column", "CSV header", "Description"],
+), hide_index=True)
 
 st.subheader("Local interactions")
 

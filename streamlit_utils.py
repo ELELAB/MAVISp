@@ -18,7 +18,6 @@ import streamlit as st
 import base64
 import os
 import pandas as pd
-import yaml
 from fsspec.implementations.dirfs import DirFileSystem
 from fsspec.implementations.zip   import ZipFileSystem
 from pathlib import Path
@@ -36,6 +35,18 @@ from dot_plot_v2 import get_clinvar_columns
 
 from lolliplot import process_input as process_input_for_lolliplot
 from lolliplot import plot as do_lolliplot
+
+INTERACTOME_COLUMN_LABELS = {
+    "Target_Uniprot_AC": "Target UniProt accession",
+    "Target_protein": "Target protein",
+    "Interactor_UniProt_AC": "Interactor UniProt accession",
+    "Interactor": "Interactor",
+    "Mentha_score": "Mentha score",
+    "String_score": "STRING score",
+    "PPI_Structure": "Interaction structures",
+    "PDBminer_complexes_structure": "PDBminer complex structures",
+    "PDBminer_structure": "PDBminer structures",
+}
 
 OLD_CLINVAR_COLUMNS = ("ClinVar Interpretation", "ClinVar Review Status")
 NEW_CLINVAR_CLASS_TYPE = "germline"
@@ -177,6 +188,15 @@ def add_affiliation_logo():
 
     with columns[1]:
         st.write("""<div style="width:100%;text-align:center;"><a href="https://www.dtu.dk" style="float:center"><img src="app/static/dtu_logo.png" width="60px"></img></a></div>""", unsafe_allow_html=True)
+
+
+def link_to_interactome(database_fs, protein):
+    """Offer navigation to the selected protein's interaction table."""
+    if (database_fs.exists("interactome/index.csv")
+            and database_fs.exists(f"interactome/{protein}/interactions.csv")
+            and st.button(f"Explore interaction partners for {protein}")):
+        st.session_state["requested_interactome_protein"] = protein
+        st.switch_page("pages/5_Interactome.py")
 
 @st.cache_data
 def load_dataset(_data_fs, protein, mode):
@@ -333,24 +353,3 @@ def replace_boolean_col(df, col, dictionary={True : 'Yes', False : 'No'}):
         k, v = str(k), str(v)
         df[col] = df[col].replace(to_replace=k, value=v)
     return df
-
-
-def show_interactome(database_fs, protein):
-    """Show the same protein-level interactome in either variant mode."""
-    path = f"interactome/{protein}/interactions.csv"
-    if not database_fs.exists(path):
-        return
-    with database_fs.open(path) as handle:
-        interactions = pd.read_csv(handle)
-    metadata_path = f"interactome/{protein}/metadata.yaml"
-    sources = {}
-    if database_fs.exists(metadata_path):
-        with database_fs.open(metadata_path) as handle:
-            sources = yaml.safe_load(handle)["sources"]
-    with st.expander("Interactome"):
-        for key, label in (("mentha", "Mentha"), ("string", "STRING")):
-            source = sources.get(key, {})
-            details = [f"{field.replace('_', ' ')} {source[field]}"
-                       for field in ("version", "snapshot_date") if field in source]
-            st.text(f"{label}: {', '.join(details) if details else 'Version not recorded'}")
-        st.dataframe(interactions, hide_index=True)

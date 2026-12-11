@@ -10,8 +10,13 @@ COLUMNS = [
 ]
 
 
+# UniProtKB accessions and optional isoform identifiers.
+UNIPROT_ACCESSION = r"(?:[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9](?:[A-Z][A-Z0-9]{2}[0-9]){1,2})(?:-[1-9][0-9]*)?"
+
+
 def read_interactions(path, protein, accessions):
-    empty_error = "no interactions found. Omit the interactions module folder if there are no interactions."
+    """Read and validate one protein's interaction table."""
+    empty_error = "no interactions found. Omit the interactome/interactions folder if there are no interactions."
     try:
         table = pd.read_csv(path, dtype=str, keep_default_na=False)
     except pd.errors.EmptyDataError as exc:
@@ -26,6 +31,11 @@ def read_interactions(path, protein, accessions):
     for column in ("Interactor_UniProt_AC", "Interactor"):
         if table[column].str.strip().eq("").any():
             raise ValueError(f"{column} cannot be blank")
+    for column in ("Target_Uniprot_AC", "Interactor_UniProt_AC"):
+        invalid = ~table[column].str.fullmatch(UNIPROT_ACCESSION)
+        if invalid.any():
+            accession = table.loc[invalid, column].iloc[0]
+            raise ValueError(f"{column} contains an invalid UniProt accession: {accession!r}")
     if table["Interactor_UniProt_AC"].duplicated().any():
         raise ValueError("duplicate interactor UniProt accessions")
     for column in ("Mentha_score", "String_score"):
@@ -38,6 +48,7 @@ def read_interactions(path, protein, accessions):
 
 
 def read_source_metadata(path):
+    """Read the optional Mentha and STRING provenance mapping."""
     with path.open() as handle:
         metadata = yaml.safe_load(handle)
     if not isinstance(metadata, dict) or not isinstance(metadata.get("sources"), dict):
@@ -55,13 +66,14 @@ def read_source_metadata(path):
 
 
 def load_interactomes(data_dir, dataset_tables):
-    """Load optional tables for selected proteins before database files are written."""
+    """Return valid tables and per-protein error details for the selected entries."""
     accessions = {}
     for table in dataset_tables.values():
         for protein, accession in zip(table.get("system", []), table.get("uniprot_ac", [])):
             accessions.setdefault(protein, set()).add(accession)
 
-    results, errors = {}, []
+    results = {}
+    errors = dict.fromkeys(accessions)
     for protein, expected in accessions.items():
         folder = data_dir / protein / "interactome" / "interactions"
         if not folder.exists():
@@ -76,5 +88,26 @@ def load_interactomes(data_dir, dataset_tables):
             results[protein] = interactions, metadata
         except (OSError, ValueError, yaml.YAMLError) as exc:
             detail = exc.strerror if isinstance(exc, OSError) else str(exc)
-            errors.append(f"{path.relative_to(data_dir)}: {detail}")
+            errors[protein] = f"{path.relative_to(data_dir)}: {detail}"
     return results, errors
+
+
+def write_interactomes(out_path, interactomes):
+    """Write a browsable protein index and each validated resource."""
+    root = out_path / "interactome"
+    root.mkdir(exist_ok=True)
+    records = []
+    for protein, (interactions, metadata) in sorted(interactomes.items()):
+        records.append((protein, interactions["Target_Uniprot_AC"].iloc[0]))
+        folder = root / protein
+        folder.mkdir(exist_ok=True)
+        interactions.to_csv(folder / "interactions.csv", index=False)
+        metadata_path = folder / "metadata.yaml"
+        if metadata is not None:
+            with metadata_path.open("w") as handle:
+                yaml.safe_dump(metadata, handle, sort_keys=False)
+        else:
+            metadata_path.unlink(missing_ok=True)
+    pd.DataFrame(records, columns=["Protein", "UniProt accession"]).to_csv(
+        root / "index.csv", index=False,
+    )
