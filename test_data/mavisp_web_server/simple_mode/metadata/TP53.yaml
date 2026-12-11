@@ -10,6 +10,8 @@ sas: null
 phosphorylation: null
 long_range: null
 functional_sites: null
+transmembrane_regions:
+  reviewed: 'YES'
 disulfide_bridges: null
 alphafold: null
 demask: null
@@ -17,3 +19,5 @@ gemme: null
 eve: null
 alphamissense: null
 popeve: null
+splicing:
+  input: pre-filtered splicing outputs
