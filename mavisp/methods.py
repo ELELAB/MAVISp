@@ -135,7 +135,7 @@ _interactor_folder_pattern = re.compile(
 
 
 def _list_interactor_folders(dir_path):
-    entries = sorted(list_visible_entries(dir_path))
+    entries = list_visible_entries(dir_path)
     misplaced = [name for name in entries
                  if not os.path.isdir(os.path.join(dir_path, name))]
     if misplaced:
@@ -335,7 +335,7 @@ class RosettaDDGPredictionStability(Method):
 
         warnings = []
 
-        rosetta_files = os.listdir(dir_path)
+        rosetta_files = sorted(os.listdir(dir_path))
 
         if len(rosetta_files) == 1 and os.path.isfile(os.path.join(dir_path, rosetta_files[0])):
             rosetta_file = rosetta_files[0]
@@ -345,10 +345,9 @@ class RosettaDDGPredictionStability(Method):
 
         else:
             csv_files = []
-            rosetta_folder = os.listdir(dir_path)
 
             # Check if all available files are directories
-            for folder in rosetta_folder:
+            for folder in rosetta_files:
                 if not os.path.isdir(os.path.join(dir_path, folder)):
                     this_error = f"{folder} in {dir_path} is not a directory"
                     raise MAVISpMultipleError(warning=warnings,
@@ -623,7 +622,7 @@ class AlloSigma(Method):
             allosigma2_domains = {'.' : allosigma2_files}
         elif np.all([ os.path.isdir(f"{allosigma2_dir}/{d}")  for d in allosigma2_files ]):
             allosigma2_domains = {}
-            for d in allosigma2_files:
+            for d in sorted(allosigma2_files):
                 allosigma2_domains[d] = set(os.listdir(f"{allosigma2_dir}/{d}"))
         else:
             raise MAVISpMultipleError(critical=[MAVISpCriticalError(f"the AlloSigma2 directory should contain either only files or only directories")],
