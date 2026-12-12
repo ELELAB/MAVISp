@@ -15,3 +15,33 @@ The CLI and web examples include three interactomes:
   exporter skips with a warning.
 
 DDX10 and TP53-2 have small simple-mode mutation lists for the example.
+
+## Test the interactome locally
+
+The bundled web test database contains interactomes for DDX10, TP53, and
+TP53-2. Follow
+[Running the app locally - test dataset](../README.md#running-the-app-locally---test-dataset)
+and select a protein on the **Interactome** page. TP53-2 demonstrates the note
+shown when the table describes the base UniProt entry.
+
+To also test the CLI export, run these commands from the repository root after
+installing this checkout in your active Python environment. Use a fresh output directory.
+
+```bash
+mavisp -d test_data/mavisp_python_package -p DDX10,TP53,TP53-2 -o interactome_test
+export MAVISP_DATABASE_PATH="$PWD"
+export MAVISP_DATABASE_NAME=interactome_test
+python -m streamlit run Welcome.py
+```
+
+### Expected validation behavior
+
+Use one PPI2PDB CSV per protein folder. For TP53-2, either
+`P04637_aggregated.csv` or `P04637-2_aggregated.csv` is accepted. The CSV
+must describe one target matching the selected system or its base UniProt
+entry. The web selector uses the accession in the mode metadata.
+
+Repeated interactor accessions are retained with a warning. A row with PDB
+structures and no interactor name is skipped with a warning. If all rows
+are skipped, the protein is absent from the exported Interactome page.
+A blank interactor name without a PDB structure is a validation error.

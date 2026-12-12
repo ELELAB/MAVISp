@@ -320,40 +320,12 @@ The execution should complete in a few seconds.
 The interactome is a protein-level resource shared by simple and ensemble mode.
 Place the PPI2PDB table at
 `<protein>/interactome/interactions/<UniProt accession>_aggregated.csv`.
-For example, TP53 uses `P04637_aggregated.csv`. For an isoform such as TP53-2,
-the filename may use either `P04637_aggregated.csv` or `P04637-2_aggregated.csv`.
-The CSV must describe a single target matching the selected system or its base
-UniProt entry. The web selector uses the accession in the mode metadata and
-flags tables that describe the base entry. An optional `metadata.yaml` beside
-the table can record Mentha and STRING source versions or snapshot dates.
+For an isoform, the filename may use the base or isoform accession. An optional
+`metadata.yaml` beside the table records Mentha and STRING provenance.
 
-MAVISp exports the table and optional source provenance under
-`interactome/<protein>/`. The dedicated **Interactome** page lists proteins from
-`interactome/index.csv` and displays their interaction tables.
-
-Repeated interactor UniProt accessions are retained with a warning so curators
-can review the rows. Interaction rows with PDB structures and a blank
-interactor name are skipped with a warning. If every row is skipped, the
-protein has no exported interactome and is absent from the Interactome page.
-A blank interactor name without a PDB structure is a validation error.
-
-### Test the interactome locally
-
-The bundled web test database contains interactomes for DDX10, TP53, and
-TP53-2. Follow
-[Running the app locally - test dataset](#running-the-app-locally---test-dataset)
-and select a protein on the **Interactome** page. TP53-2 demonstrates the note
-shown when the table describes the base UniProt entry.
-
-To also test the CLI export, run these commands from the repository root after
-installing this checkout in your active Python environment. Use a fresh output directory.
-
-```bash
-mavisp -d test_data/mavisp_python_package -p DDX10,TP53,TP53-2 -o interactome_test
-export MAVISP_DATABASE_PATH="$PWD"
-export MAVISP_DATABASE_NAME=interactome_test
-python -m streamlit run Welcome.py
-```
+MAVISp exports this resource separately for the **Interactome** page. See the
+[test data README](test_data/README.md#test-the-interactome-locally) for example
+inputs and commands.
 
 ## Local interaction structure sources
 
