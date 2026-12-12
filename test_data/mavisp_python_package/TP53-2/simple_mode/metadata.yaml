@@ -1,0 +1,13 @@
+curators:
+  Natalia Feced Garcia:
+    affiliation:
+    - DTU, Denmark
+    - DCI, Denmark
+uniprot_ac: P04637-2
+refseq_id: NP_001119586
+review_status: 2
+gitbook_entry: https://elelab.gitbook.io/mavisp/proteins/tp53-proteins/tp53-2
+structure_source: AFDB
+linker_design: false
+pdb_id: ''
+stability_foldx_version: foldx5.1

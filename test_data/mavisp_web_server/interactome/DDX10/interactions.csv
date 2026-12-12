@@ -1,0 +1,4 @@
+Target_Uniprot_AC,Target_protein,Interactor_UniProt_AC,Interactor,Mentha_score,String_score,PPI_Structure,PDBminer_complexes_structure,PDBminer_structure
+Q13206,DDX10,P05067,APP,0.332,,,,
+Q13206,DDX10,Q5JQF8,PABPC1L2A,,0.16,,,
+Q13206,DDX10,Q5JQF8,PABPC1L2B,,0.16,,,

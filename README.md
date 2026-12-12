@@ -336,19 +336,21 @@ can review the rows. Interaction rows with PDB structures and a blank
 interactor name are skipped with a warning. A blank interactor name without a
 PDB structure is a validation error.
 
-### Test the TP53 interactome locally
+### Test the interactome locally
 
-The bundled web test database already contains the TP53 interactome. Follow
-[Running the app locally - test dataset](#running-the-app-locally---test-dataset),
-then open **Interactome** and select **TP53**.
+The bundled web test database contains interactomes for DDX10, TP53, and
+TP53-2. Follow
+[Running the app locally - test dataset](#running-the-app-locally---test-dataset)
+and select a protein on the **Interactome** page. TP53-2 demonstrates the note
+shown when the table describes the base UniProt entry.
 
 To also test the CLI export, run these commands from the repository root after
 installing this checkout in your active Python environment. Use a fresh output directory.
 
 ```bash
-mavisp -d test_data/mavisp_python_package -p TP53 -o tp53_interactome_test
+mavisp -d test_data/mavisp_python_package -p DDX10,TP53,TP53-2 -o interactome_test
 export MAVISP_DATABASE_PATH="$PWD"
-export MAVISP_DATABASE_NAME=tp53_interactome_test
+export MAVISP_DATABASE_NAME=interactome_test
 python -m streamlit run Welcome.py
 ```
 

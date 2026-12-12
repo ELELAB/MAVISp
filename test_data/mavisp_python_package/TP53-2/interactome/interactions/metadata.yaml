@@ -1,0 +1,5 @@
+sources:
+  mentha:
+    snapshot_date: "2026-12-01"
+  string:
+    version: "12.0"
