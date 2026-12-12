@@ -96,10 +96,18 @@ def load_interactomes(data_dir, dataset_tables):
         folder = data_dir / protein / "interactome" / "interactions"
         if not folder.exists():
             continue
-        path = folder / "interactions.csv"
+        path = folder
         try:
             if len(expected) != 1:
                 raise ValueError("selected modes disagree on the target UniProt accession")
+            accession, = expected
+            filename = f"{accession}_aggregated.csv"
+            candidates = sorted(file.name for file in folder.glob("*_aggregated.csv")
+                                if not file.name.startswith("."))
+            if candidates != [filename]:
+                found = ", ".join(candidates) or "none"
+                raise ValueError(f"expected only {filename}; found aggregated CSVs: {found}")
+            path = folder / filename
             interactions, messages = read_interactions(path, protein, expected)
             if messages:
                 warnings[protein] = [f"{path.relative_to(data_dir)}: {message}" for message in messages]

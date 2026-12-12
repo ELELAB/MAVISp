@@ -318,9 +318,12 @@ The execution should complete in a few seconds.
 ## Protein interactome
 
 The interactome is a protein-level resource shared by simple and ensemble mode.
-Place an optional interaction table at
-`<protein>/interactome/interactions/interactions.csv`. A `metadata.yaml` beside
-the table can record Mentha and STRING source versions or snapshot dates.
+Place the PPI2PDB table at
+`<protein>/interactome/interactions/<UniProt accession>_aggregated.csv`.
+The filename and the target accession in the CSV must match the accession in
+the mode metadata. For example, TP53 uses `P04637_aggregated.csv`. An optional
+`metadata.yaml` beside the table can record Mentha and STRING source versions
+or snapshot dates.
 
 MAVISp exports the table and optional source provenance under
 `interactome/<protein>/`. The dedicated **Interactome** page lists proteins from
