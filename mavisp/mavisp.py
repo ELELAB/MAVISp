@@ -253,6 +253,10 @@ def main():
         for warning in interactome_warnings.get(protein, []):
             print(f"        {warning}")
 
+    warning_count = sum(len(messages) for messages in interactome_warnings.values())
+    if warning_count:
+        print(f"\n*** {warning_count} warning(s) ***")
+
     if args.dry_run:
         log.info("Exiting without writing any file, as dry-run mode is active")
         exit()

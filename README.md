@@ -333,8 +333,9 @@ MAVISp exports the table and optional source provenance under
 
 Repeated interactor UniProt accessions are retained with a warning so curators
 can review the rows. Interaction rows with PDB structures and a blank
-interactor name are skipped with a warning. A blank interactor name without a
-PDB structure is a validation error.
+interactor name are skipped with a warning. If every row is skipped, the
+protein has no exported interactome and is absent from the Interactome page.
+A blank interactor name without a PDB structure is a validation error.
 
 ### Test the interactome locally
 
@@ -411,7 +412,6 @@ For a predicted template from AF2, AFDB, or AF3, use the complete source value
 the template provenance is unavailable.
 
 Retain template chain assignments in the model provenance when available.
-
 
 ## Additional instructions
 
