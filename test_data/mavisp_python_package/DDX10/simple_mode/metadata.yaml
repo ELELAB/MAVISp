@@ -9,6 +9,7 @@ curators:
     - DCI, Denmark
 uniprot_ac: Q13206
 refseq_id: NP_004389
+ensembl_transcript_id: ENST00000322536
 review_status: 2
 gitbook_entry: https://elelab.gitbook.io/mavisp/proteins/ddx10
 allosigma_distance_cutoff:
