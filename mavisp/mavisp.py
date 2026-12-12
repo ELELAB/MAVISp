@@ -309,7 +309,7 @@ def main():
             # fill NAs
             this_df = this_df.fillna(pd.NA)
 
-            # Round exported energies after all calculations and classifications.
+            # Use the five-decimal export precision specified in #531 after classifications.
             energy_precision = {column: 5 for column in this_df.columns if 'kcal/mol' in column}
             this_df.round(energy_precision).to_csv(dataset_tables_path / f"{r['system']}-{mode.name}.csv")
 

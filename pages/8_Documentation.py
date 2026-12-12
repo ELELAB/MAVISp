@@ -261,6 +261,9 @@ st.dataframe(pd.DataFrame(data, columns=['Column', 'Description', 'Possible valu
 
 st.subheader("Structure of a typical MAVISp dataset")
 
+st.write("Energy values (kcal/mol) are exported with up to 5 decimal places. "
+         "Classifications are computed before this export rounding.")
+
 st.write("""The dataset for a protein is organized as a table, where each row is a protein mutation, and each
 column contains data that has been generated for that specific mutation or for the wild-type
 residue in that position, depending on the context. The dataset also contains classification
