@@ -140,7 +140,6 @@ def find_database_files(dir):
         except (FileNotFoundError, KeyError):
             continue
 
-        print(f, current_db_name)
         if f == current_db_name:
             df['Date of run'] = f"{df.loc[0, 'Date of run']} (current)"
 

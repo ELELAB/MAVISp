@@ -34,11 +34,12 @@ if db_files is None:
     st.write("No MAVISp datasets are currently available to download.")
     st.stop()
 
-db_files_display = db_files.rename(columns={'Date of run' : 'Date of generation',
-                                                    'Number of mutations' : 'Mutations',
-                                                    'Number of proteins' : 'Proteins'})
-
-db_files_display = db_files_display[['Date of generation', 'Proteins', 'Mutations']]
+db_files_display = db_files.rename(columns={
+    'Date of run': 'Date of generation',
+    'Number of mutations': 'Mutations',
+    'Number of proteins': 'Proteins',
+    'Number of proteins with interactome': 'Interactomes',
+}).reindex(columns=['Date of generation', 'Proteins', 'Mutations', 'Interactomes'])
 
 st.write("""In this page, you are able to download complete MAVISp datasets in bulk. Please select the
 dataset of interest by selecting a row of interest in the table below, finally click on the Download button to
@@ -52,6 +53,9 @@ download = st.dataframe(db_files_display,
                         column_config={
                             "Proteins": st.column_config.NumberColumn(
                                         help="Total nunber of proteins in the database",
+                                        format='localized'),
+                            "Interactomes": st.column_config.NumberColumn(
+                                        help="Number of proteins with an exported interactome",
                                         format='localized'),
                             "Mutations": st.column_config.NumberColumn(
                                         help="Total nunber of mutations in the database",
