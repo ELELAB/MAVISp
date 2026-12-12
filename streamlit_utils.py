@@ -137,7 +137,7 @@ def find_database_files(dir):
             with zfs.open('dataset_info.csv') as fh:
                 df = pd.read_csv(fh)
                 df ['File name'] = f
-        except KeyError:
+        except (FileNotFoundError, KeyError):
             continue
 
         print(f, current_db_name)
