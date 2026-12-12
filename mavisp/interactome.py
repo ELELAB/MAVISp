@@ -1,5 +1,7 @@
 """Read protein-level interactome annotations for the database export."""
 
+import re
+
 import pandas as pd
 import yaml
 
@@ -14,7 +16,7 @@ COLUMNS = [
 UNIPROT_ACCESSION = r"(?:[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9](?:[A-Z][A-Z0-9]{2}[0-9]){1,2})(?:-[1-9][0-9]*)?"
 
 
-def read_interactions(path, protein, accessions):
+def read_interactions(path, protein, accession, base_accession):
     """Read and validate one protein's interaction table."""
     empty_error = "no interactions found. Omit the interactome/interactions folder if there are no interactions."
     try:
@@ -26,8 +28,15 @@ def read_interactions(path, protein, accessions):
     if set(table.columns) != set(COLUMNS):
         raise ValueError(f"expected columns {', '.join(COLUMNS)}")
     table = table[COLUMNS]
-    if not table["Target_protein"].eq(protein).all() or not table["Target_Uniprot_AC"].isin(accessions).all():
-        raise ValueError(f"target must match {protein} and its UniProt accession")
+    target = table[["Target_protein", "Target_Uniprot_AC"]].drop_duplicates()
+    allowed_targets = {(protein, accession)}
+    if base_accession != accession:
+        base_protein = re.sub(r"-[1-9][0-9]*$", "", protein)
+        allowed_targets.update({(base_protein, base_accession), (protein, base_accession)})
+    if len(target) != 1 or tuple(target.iloc[0]) not in allowed_targets:
+        raise ValueError(f"CSV must describe one target matching {protein} ({accession})"
+                         + (f" or its base UniProt entry ({base_accession})"
+                            if base_accession != accession else ""))
     warnings = []
     unnamed = table["Interactor"].str.strip().eq("")
     has_structure = pd.concat(
@@ -101,20 +110,21 @@ def load_interactomes(data_dir, dataset_tables):
             if len(expected) != 1:
                 raise ValueError("selected modes disagree on the target UniProt accession")
             accession, = expected
-            filename = f"{accession}_aggregated.csv"
+            base_accession = re.sub(r"-[1-9][0-9]*$", "", accession)
+            filenames = sorted({f"{accession}_aggregated.csv", f"{base_accession}_aggregated.csv"})
             candidates = sorted(file.name for file in folder.glob("*_aggregated.csv")
                                 if not file.name.startswith("."))
-            if candidates != [filename]:
+            if len(candidates) != 1 or candidates[0] not in filenames:
                 found = ", ".join(candidates) or "none"
-                raise ValueError(f"expected only {filename}; found aggregated CSVs: {found}")
-            path = folder / filename
-            interactions, messages = read_interactions(path, protein, expected)
+                raise ValueError(f"expected one of {' or '.join(filenames)}; found aggregated CSVs: {found}")
+            path = folder / candidates[0]
+            interactions, messages = read_interactions(path, protein, accession, base_accession)
             if messages:
                 warnings[protein] = [f"{path.relative_to(data_dir)}: {message}" for message in messages]
             path = folder / "metadata.yaml"
             metadata = read_source_metadata(path) if path.exists() else None
             if not interactions.empty:
-                results[protein] = interactions, metadata
+                results[protein] = accession, interactions, metadata
         except (OSError, ValueError, yaml.YAMLError) as exc:
             detail = exc.strerror if isinstance(exc, OSError) else str(exc)
             errors[protein] = f"{path.relative_to(data_dir)}: {detail}"
@@ -126,8 +136,8 @@ def write_interactomes(out_path, interactomes):
     root = out_path / "interactome"
     root.mkdir(exist_ok=True)
     records = []
-    for protein, (interactions, metadata) in sorted(interactomes.items()):
-        records.append((protein, interactions["Target_Uniprot_AC"].iloc[0]))
+    for protein, (accession, interactions, metadata) in sorted(interactomes.items()):
+        records.append((protein, accession))
         folder = root / protein
         folder.mkdir(exist_ok=True)
         interactions.to_csv(folder / "interactions.csv", index=False)

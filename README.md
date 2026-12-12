@@ -320,10 +320,12 @@ The execution should complete in a few seconds.
 The interactome is a protein-level resource shared by simple and ensemble mode.
 Place the PPI2PDB table at
 `<protein>/interactome/interactions/<UniProt accession>_aggregated.csv`.
-The filename and the target accession in the CSV must match the accession in
-the mode metadata. For example, TP53 uses `P04637_aggregated.csv`. An optional
-`metadata.yaml` beside the table can record Mentha and STRING source versions
-or snapshot dates.
+For example, TP53 uses `P04637_aggregated.csv`. For an isoform such as TP53-2,
+the filename may use either `P04637_aggregated.csv` or `P04637-2_aggregated.csv`.
+The CSV must describe a single target matching the selected system or its base
+UniProt entry. The web selector uses the accession in the mode metadata and
+flags tables that describe the base entry. An optional `metadata.yaml` beside
+the table can record Mentha and STRING source versions or snapshot dates.
 
 MAVISp exports the table and optional source provenance under
 `interactome/<protein>/`. The dedicated **Interactome** page lists proteins from

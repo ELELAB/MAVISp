@@ -52,6 +52,13 @@ interactions = pd.read_csv(BytesIO(csv_data), keep_default_na=False, na_values={
     "Mentha_score": [""], "String_score": [""],
 })
 
+target_accession = interactions["Target_Uniprot_AC"].iloc[0]
+if target_accession != accessions[protein]:
+    st.info(
+        f"This table describes the base UniProt entry {target_accession}. "
+        f"The interaction evidence has not been assigned specifically to {protein} ({accessions[protein]})."
+    )
+
 sources = {}
 metadata_path = f"{folder}/metadata.yaml"
 if database_fs.exists(metadata_path):
