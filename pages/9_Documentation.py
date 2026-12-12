@@ -266,7 +266,10 @@ column contains data that has been generated for that specific mutation or for t
 residue in that position, depending on the context. The dataset also contains classification
 columns that summarize the final classification outcome for a specific module. Most columns
 are defined by the modules that are available for any given entry (see below), while some of them
-are in common to every entry:""")
+are shared by every entry.""")
+
+st.write("Energy values (kcal/mol) are exported with up to 5 decimal places. "
+         "Classifications are computed before this export rounding.")
 
 data = [
     {
