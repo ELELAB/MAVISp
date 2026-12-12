@@ -52,13 +52,13 @@ download = st.dataframe(db_files_display,
                         width='content',
                         column_config={
                             "Proteins": st.column_config.NumberColumn(
-                                        help="Total nunber of proteins in the database",
+                                        help="Total number of proteins in the database",
                                         format='localized'),
                             "Interactomes": st.column_config.NumberColumn(
                                         help="Number of proteins with an exported interactome",
                                         format='localized'),
                             "Mutations": st.column_config.NumberColumn(
-                                        help="Total nunber of mutations in the database",
+                                        help="Total number of mutations in the database",
                                         format='localized')})
 
 selected_row = download['selection']['rows']
