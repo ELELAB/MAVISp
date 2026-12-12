@@ -376,5 +376,6 @@ def main():
                                     'Number of proteins in simple mode only' : nb_simple_mode,
                                     'Number of proteins in ensemble mode only': nb_ensemble_mode,
                                     'Number of proteins in both modes': nb_both_modes,
+                                    'Number of proteins with interactome': len(interactomes),
                                   }, index=[0])
     mutation_table.to_csv(out_path / 'dataset_info.csv', index=False)

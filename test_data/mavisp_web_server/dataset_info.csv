@@ -1,2 +1,2 @@
-Date of run,Number of mutations,Number of proteins,Number of proteins in simple mode only,Number of proteins in ensemble mode only,Number of proteins in both modes
-2026-12-12,3787,3,2,0,1
+Date of run,Number of mutations,Number of proteins,Number of proteins in simple mode only,Number of proteins in ensemble mode only,Number of proteins in both modes,Number of proteins with interactome
+2026-12-12,3787,3,2,0,1,3
