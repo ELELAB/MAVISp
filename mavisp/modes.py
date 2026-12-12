@@ -93,17 +93,18 @@ class MAVISpSimpleMode(MAVISpMode):
     'local_interactions_DNA', 'local_interactions_homodimers', 'sas', 'phosphorylation',
     'denovo_phospho', 'long_range', 'functional_sites', 'transmembrane_regions', 'disulfide_bridges', 'clinvar', 'alphafold',
     'demask', 'gemme', 'eve', 'alphamissense', 'popeve', 'splicing', 'experimental_data']
-    supported_metadata = ['uniprot_ac', 'refseq_id', 'review_status', 'curators', 'gitbook_entry',
+    supported_metadata = ['uniprot_ac', 'refseq_id', 'ensembl_transcript_id', 'review_status', 'curators', 'gitbook_entry',
                           'stability_foldx_version',  'local_int_foldx_version', 'allosigma_distance_cutoff',
                           'allosigma_distance_mode', 'structure_source', 'structure_description', 'linker_design',
                           'pdb_id', 'cofactors_in_structure']
-    index_cols = ['system', 'uniprot_ac', 'refseq_id', 'review_status', 'curators', 'gitbook_entry',
+    index_cols = ['system', 'uniprot_ac', 'refseq_id', 'ensembl_transcript_id', 'review_status', 'curators', 'gitbook_entry',
                   'stability_foldx_version',  'local_int_foldx_version', 'allosigma_distance_cutoff',
                   'allosigma_distance_mode', 'structure_source', 'structure_description', 'linker_design',
                   'pdb_id', 'cofactors_in_structure']
     index_col_labels = {'system': "Protein",
                         'uniprot_ac': 'Uniprot AC',
                         'refseq_id': "RefSeq ID",
+                        'ensembl_transcript_id': 'Ensembl transcript ID',
                         'review_status': 'Review status',
                         'curators': 'Curators',
                         'gitbook_entry': 'GitBook report',
@@ -134,8 +135,18 @@ class MAVISpSimpleMode(MAVISpMode):
     def parse_metadata(self, data_dir, system):
         out_metadata = {k: None for k in self.supported_metadata}
         mavisp_criticals = []
+        mavisp_warnings = []
         structure_source = None
         metadata = self._parse_metadata_file(data_dir, system, self.name)
+
+        if 'ensembl_transcript_id' not in metadata:
+            mavisp_warnings.append(MAVISpWarningError(f"No ensembl_transcript_id field in metadata.yaml for {system}. This may be an older entry."))
+            out_metadata['ensembl_transcript_id'] = ''
+        else:
+            transcript_id = metadata['ensembl_transcript_id']
+            if transcript_id is None or transcript_id == '':
+                mavisp_criticals.append(MAVISpCriticalError(f"ensembl_transcript_id is present but empty in metadata.yaml for {system}."))
+            out_metadata['ensembl_transcript_id'] = transcript_id
 
         try:
             curators = ', '.join(
@@ -228,7 +239,7 @@ class MAVISpSimpleMode(MAVISpMode):
         else:
             out_metadata['cofactors_in_structure'] = ''
 
-        return out_metadata, mavisp_criticals
+        return out_metadata, mavisp_criticals, mavisp_warnings
 
 class MAVISpEnsembleMode(MAVISpMode):
 
@@ -262,12 +273,12 @@ class MAVISpEnsembleMode(MAVISpMode):
     'functional_dynamics', 'functional_sites', 'transmembrane_regions', 'disulfide_bridges', 'clinvar', 'alphafold', 'demask',
     'gemme', 'eve', 'alphamissense', 'popeve', 'splicing', 'experimental_data']
     name = 'ensemble_mode'
-    supported_metadata = ['uniprot_ac', 'refseq_id', 'ensemble_sources', 'stability_foldx_version',
+    supported_metadata = ['uniprot_ac', 'refseq_id', 'ensembl_transcript_id', 'ensemble_sources', 'stability_foldx_version',
     'local_int_foldx_version', 'ensemble_size_foldx', 'ensemble_size_rosetta', 'sampling_functional_dynamics',
     'interfaces_functional_dynamics', 'simulation_length', 'simulation_force_field',
     'review_status', 'curators', 'gitbook_entry', 'ensemble_files',
     'structure_source', 'structure_description', 'linker_design', 'pdb_id', 'cofactors_in_structure']
-    index_cols = ['system', 'uniprot_ac', 'refseq_id', 'ensemble_sources', 'stability_foldx_version',
+    index_cols = ['system', 'uniprot_ac', 'refseq_id', 'ensembl_transcript_id', 'ensemble_sources', 'stability_foldx_version',
     'local_int_foldx_version', 'ensemble_size_foldx', 'ensemble_size_rosetta',  'sampling_functional_dynamics',
     'interfaces_functional_dynamics', 'simulation_length', 'simulation_force_field', 'review_status',
     'curators', 'gitbook_entry', 'ensemble_files', 'structure_source', 'structure_description',
@@ -275,6 +286,7 @@ class MAVISpEnsembleMode(MAVISpMode):
     index_col_labels = {'system' : "Protein",
                         'uniprot_ac' : 'Uniprot AC',
                         'refseq_id' : "RefSeq ID",
+                        'ensembl_transcript_id': 'Ensembl transcript ID',
                         'ensemble_sources' : "Ensemble sources",
                         'ensemble_size_foldx' : 'Ensemble sizes (FoldX)',
                         'ensemble_size_rosetta' : 'Ensemble sizes (Rosetta)',
@@ -312,8 +324,18 @@ class MAVISpEnsembleMode(MAVISpMode):
 
         out_metadata = {k : None for k in self.supported_metadata}
         mavisp_criticals = []
+        mavisp_warnings = []
         structure_source = None
         metadata = self._parse_metadata_file(data_dir, system, self.name)
+
+        if 'ensembl_transcript_id' not in metadata:
+            mavisp_warnings.append(MAVISpWarningError(f"No ensembl_transcript_id field in metadata.yaml for {system}. This may be an older entry."))
+            out_metadata['ensembl_transcript_id'] = ''
+        else:
+            transcript_id = metadata['ensembl_transcript_id']
+            if transcript_id is None or transcript_id == '':
+                mavisp_criticals.append(MAVISpCriticalError(f"ensembl_transcript_id is present but empty in metadata.yaml for {system}."))
+            out_metadata['ensembl_transcript_id'] = transcript_id
 
         try:
             curators = ', '.join(
@@ -431,6 +453,6 @@ class MAVISpEnsembleMode(MAVISpMode):
         else:
             out_metadata['cofactors_in_structure'] = ''
 
-        return out_metadata, mavisp_criticals
+        return out_metadata, mavisp_criticals, mavisp_warnings
 
 

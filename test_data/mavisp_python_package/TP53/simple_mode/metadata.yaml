@@ -8,6 +8,7 @@ curators:
             - DTU, Denmark
 uniprot_ac: P04637
 refseq_id: NP_000537
+ensembl_transcript_id: ENST00000269305
 gitbook_entry: https://elelab.gitbook.io/mavisp/proteins/tp53/
 review_status: 3
 stability_foldx_version: foldx5
