@@ -28,6 +28,18 @@ def read_interactions(path, protein, accessions):
     table = table[COLUMNS]
     if not table["Target_protein"].eq(protein).all() or not table["Target_Uniprot_AC"].isin(accessions).all():
         raise ValueError(f"target must match {protein} and its UniProt accession")
+    warnings = []
+    unnamed = table["Interactor"].str.strip().eq("")
+    has_structure = pd.concat(
+        [table[column].str.strip().ne("") for column in COLUMNS[-3:]], axis=1
+    ).any(axis=1)
+    skipped = unnamed & has_structure
+    if skipped.any():
+        warnings.append(
+            f"Skipped {int(skipped.sum())} interaction row(s) with PDB structures and no "
+            "interactor name. These can include non-human partners."
+        )
+        table = table.loc[~skipped].copy()
     for column in ("Interactor_UniProt_AC", "Interactor"):
         if table[column].str.strip().eq("").any():
             raise ValueError(f"{column} cannot be blank")
@@ -36,15 +48,20 @@ def read_interactions(path, protein, accessions):
         if invalid.any():
             accession = table.loc[invalid, column].iloc[0]
             raise ValueError(f"{column} contains an invalid UniProt accession: {accession!r}")
-    if table["Interactor_UniProt_AC"].duplicated().any():
-        raise ValueError("duplicate interactor UniProt accessions")
+    interactor_accessions = table["Interactor_UniProt_AC"]
+    repeated = sorted(interactor_accessions[interactor_accessions.duplicated()].unique())
+    if repeated:
+        warnings.append(
+            f"Repeated interactor UniProt accessions retained: {', '.join(repeated)}. "
+            "Review whether the rows represent distinct interactions or duplicate records."
+        )
     for column in ("Mentha_score", "String_score"):
         values = table[column].str.strip()
         scores = pd.to_numeric(values.where(values.ne("")), errors="coerce")
         if (values.ne("") & ~scores.between(0, 1)).any():
             raise ValueError(f"{column} must be blank or a numeric score between 0 and 1")
         table[column] = scores
-    return table
+    return table, warnings
 
 
 def read_source_metadata(path):
@@ -66,7 +83,7 @@ def read_source_metadata(path):
 
 
 def load_interactomes(data_dir, dataset_tables):
-    """Return valid tables and per-protein error details for the selected entries."""
+    """Return valid tables, errors, and warnings for the selected entries."""
     accessions = {}
     for table in dataset_tables.values():
         for protein, accession in zip(table.get("system", []), table.get("uniprot_ac", [])):
@@ -74,6 +91,7 @@ def load_interactomes(data_dir, dataset_tables):
 
     results = {}
     errors = dict.fromkeys(accessions)
+    warnings = {}
     for protein, expected in accessions.items():
         folder = data_dir / protein / "interactome" / "interactions"
         if not folder.exists():
@@ -82,14 +100,17 @@ def load_interactomes(data_dir, dataset_tables):
         try:
             if len(expected) != 1:
                 raise ValueError("selected modes disagree on the target UniProt accession")
-            interactions = read_interactions(path, protein, expected)
+            interactions, messages = read_interactions(path, protein, expected)
+            if messages:
+                warnings[protein] = [f"{path.relative_to(data_dir)}: {message}" for message in messages]
             path = folder / "metadata.yaml"
             metadata = read_source_metadata(path) if path.exists() else None
-            results[protein] = interactions, metadata
+            if not interactions.empty:
+                results[protein] = interactions, metadata
         except (OSError, ValueError, yaml.YAMLError) as exc:
             detail = exc.strerror if isinstance(exc, OSError) else str(exc)
             errors[protein] = f"{path.relative_to(data_dir)}: {detail}"
-    return results, errors
+    return results, errors, warnings
 
 
 def write_interactomes(out_path, interactomes):

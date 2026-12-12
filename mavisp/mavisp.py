@@ -155,7 +155,7 @@ def main():
         exit(1)
 
     mfs.ingest()
-    interactomes, interactome_errors = load_interactomes(in_path, mfs.dataset_tables)
+    interactomes, interactome_errors, interactome_warnings = load_interactomes(in_path, mfs.dataset_tables)
 
     all_modes_error_count = 0
     all_modes_critical_count = 0
@@ -243,10 +243,15 @@ def main():
             print(colored(f"    X {protein}", "red"))
             print(f"        {error}")
             all_modes_error_count += 1
+        elif protein in interactome_warnings:
+            print(colored(f"    ~ {protein}", "yellow"))
         elif protein in interactomes:
             print(colored(f"    ✓ {protein}", "green"))
         else:
             print(f"    = {protein}")
+
+        for warning in interactome_warnings.get(protein, []):
+            print(f"        {warning}")
 
     if args.dry_run:
         log.info("Exiting without writing any file, as dry-run mode is active")

@@ -326,6 +326,11 @@ MAVISp exports the table and optional source provenance under
 `interactome/<protein>/`. The dedicated **Interactome** page lists proteins from
 `interactome/index.csv` and displays their interaction tables.
 
+Repeated interactor UniProt accessions are retained with a warning so curators
+can review the rows. Interaction rows with PDB structures and a blank
+interactor name are skipped with a warning. A blank interactor name without a
+PDB structure is a validation error.
+
 ### Test the TP53 interactome locally
 
 The bundled web test database already contains the TP53 interactome. Follow
