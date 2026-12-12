@@ -94,21 +94,25 @@ def read_source_metadata(path):
 def load_interactomes(data_dir, dataset_tables):
     """Return valid tables, errors, and warnings for the selected entries."""
     accessions = {}
-    for table in dataset_tables.values():
+    # Use validated mode metadata from the dataset tables as the source of the target accession.
+    for mode, table in dataset_tables.items():
         for protein, accession in zip(table.get("system", []), table.get("uniprot_ac", [])):
-            accessions.setdefault(protein, set()).add(accession)
+            if isinstance(accession, str) and accession.strip():
+                accessions.setdefault(protein, {})[mode] = accession.strip()
 
     results = {}
     errors = dict.fromkeys(accessions)
     warnings = {}
-    for protein, expected in accessions.items():
+    for protein, mode_accessions in accessions.items():
         folder = data_dir / protein / "interactome" / "interactions"
         if not folder.exists():
             continue
         path = folder
         try:
+            expected = set(mode_accessions.values())
             if len(expected) != 1:
-                raise ValueError("selected modes disagree on the target UniProt accession")
+                details = ", ".join(f"{mode}: {accession}" for mode, accession in mode_accessions.items())
+                raise ValueError(f"selected modes disagree on the target UniProt accession ({details})")
             accession, = expected
             base_accession = re.sub(r"-[1-9][0-9]*$", "", accession)
             filenames = sorted({f"{accession}_aggregated.csv", f"{base_accession}_aggregated.csv"})
