@@ -137,6 +137,10 @@ class MAVISpFileSystem:
 
         return systems_per_mode, main_df
 
+    @staticmethod
+    def _metadata_is_set(value):
+        return pd.notna(value) and str(value).strip() != ''
+
     def _dir_list(self, d):
 
         return [ k for k,v in d.items() if v is not None ]
@@ -254,10 +258,29 @@ class MAVISpFileSystem:
 
                 # for every available module:
                 all_columns = []
+                available_modules = self._dir_list(self._tree[system][mode_name])
                 for mod in mode.supported_modules:
+                    module_available = mod.module_dir in available_modules
+                    metadata_set = [
+                        key for key in mod.required_metadata
+                        if self._metadata_is_set(entry_metadata.get(key))
+                    ]
 
-                    # check if the dataset is available
-                    if mod.module_dir in self._dir_list(self._tree[system][mode_name]):
+                    if module_available and len(metadata_set) != len(mod.required_metadata):
+                        missing = [key for key in mod.required_metadata if key not in metadata_set]
+                        mavisp_errors[mod.name].append(MAVISpCriticalError(
+                            f"module data found but metadata missing: {', '.join(missing)}"
+                        ))
+                        mavisp_modules[mod.name] = None
+                        continue
+                    if not module_available and metadata_set:
+                        mavisp_errors[mod.name].append(MAVISpCriticalError(
+                            f"metadata set but no module data found: {', '.join(metadata_set)}"
+                        ))
+                        mavisp_modules[mod.name] = None
+                        continue
+
+                    if module_available:
                         try:
                             self.log.info(f"processing module {mod.name} for {system}, {mode_name}")
                             this_module = mod(analysis_basepath, entry_metadata=entry_metadata)

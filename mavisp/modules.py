@@ -33,6 +33,9 @@ import numbers
 import yaml
 
 class MavispModule(object):
+    # Entry metadata fields that must be set if and only if this module's data is present
+    required_metadata = ()
+
     def __init__(self, data_dir=None, module_dir=None, stop_at='critical', *, entry_metadata=None):
 
         self.data_dir = data_dir
@@ -909,6 +912,7 @@ class LongRange(MultiMethodMavispModule):
     module_dir = "long_range"
     name = "long_range"
     methods = {'allosigma2' : AlloSigma(version=2)}
+    required_metadata = ('allosigma_distance_cutoff', 'allosigma_distance_mode')
 
 class SAS(MavispModule):
 
