@@ -254,10 +254,36 @@ class MAVISpFileSystem:
 
                 # for every available module:
                 all_columns = []
+                available_modules = self._dir_list(self._tree[system][mode_name])
                 for mod in mode.supported_modules:
+                    module_available = mod.module_dir in available_modules
+                    metadata_set = []
+                    for key in mod.required_metadata:
+                        value = entry_metadata.get(key)
+                        if isinstance(value, str):
+                            present = bool(value.strip())
+                        elif pd.api.types.is_scalar(value):
+                            present = pd.notna(value)
+                        else:
+                            present = len(value) > 0
+                        if present:
+                            metadata_set.append(key)
 
-                    # check if the dataset is available
-                    if mod.module_dir in self._dir_list(self._tree[system][mode_name]):
+                    if module_available and len(metadata_set) != len(mod.required_metadata):
+                        missing = [key for key in mod.required_metadata if key not in metadata_set]
+                        mavisp_errors[mod.name].append(MAVISpCriticalError(
+                            f"module data found but metadata missing: {', '.join(missing)}"
+                        ))
+                        mavisp_modules[mod.name] = None
+                        continue
+                    if not module_available and metadata_set:
+                        mavisp_errors[mod.name].append(MAVISpCriticalError(
+                            f"metadata set but no module data found: {', '.join(metadata_set)}"
+                        ))
+                        mavisp_modules[mod.name] = None
+                        continue
+
+                    if module_available:
                         try:
                             self.log.info(f"processing module {mod.name} for {system}, {mode_name}")
                             this_module = mod(analysis_basepath, entry_metadata=entry_metadata)
