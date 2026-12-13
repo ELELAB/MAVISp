@@ -202,6 +202,15 @@ class MAVISpFileSystem:
 
         mutations['res_num'] = mutations['mutation'].str[1:-1].astype(int)
         mutations['alt'] = mutations['mutation'].str[-1]
+
+        met1 = mutations['res_num'].eq(1) & mutations['mutation'].str.startswith('M') & mutations['alt'].ne('M')
+        if met1.any():
+            self.log.warning(
+                "%s (%s): excluded %d Met1 substitution(s) from the mutation list.",
+                system, mode, met1.sum(),
+            )
+            mutations = mutations.loc[~met1]
+
         mutations = mutations.sort_values(['res_num', 'alt'])
         mutations = mutations.drop(columns=['res_num', 'alt'])
 
