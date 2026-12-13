@@ -1,4 +1,5 @@
 mutation	PMID
+M1A	""
 W91A	https://doi.org/10.1101/2022.10.22.513328
 W91C	https://doi.org/10.1101/2022.10.22.513328
 W91D	https://doi.org/10.1101/2022.10.22.513328
