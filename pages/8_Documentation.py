@@ -271,6 +271,10 @@ are shared by every entry.""")
 st.write("Energy values (kcal/mol) are exported with up to 5 decimal places. "
          "Classifications are computed before this export rounding.")
 
+st.write("The dataset excludes substitutions of the initiating methionine (Met1) "
+         "because variants at the start codon can alter translation initiation. "
+         "[See issue #533](https://github.com/ELELAB/MAVISp/issues/533).")
+
 data = [
     {
         'Column': 'Mutation',
