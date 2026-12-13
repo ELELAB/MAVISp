@@ -1,0 +1,14 @@
+curators:
+  Elena Papaleo:
+    affiliation:
+    - DCI, Denmark
+    - DTU, Denmark
+uniprot_ac: Q9GZQ8
+refseq_id: NP_073729
+allosigma_distance_cutoff:
+- 5.5
+allosigma_distance_mode:
+- atomic_contacts
+review_status: 0
+structure_source: AFDB
+linker_design: false
