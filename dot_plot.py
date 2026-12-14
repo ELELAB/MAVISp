@@ -497,8 +497,8 @@ def process_input(full_df, r_cutoff, d_cutoff, g_cutoff, residues, mutations,
                     True : 9,
                     False : 2}
 
-    # First fill None values with code
-    df.fillna(value=3, inplace=True)
+    # Effect codes are integers, including for columns read as strings.
+    df = df.astype(object).fillna(3)
 
     # Replace the string nomenclature with the
     # effect code

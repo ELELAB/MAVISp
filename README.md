@@ -315,6 +315,18 @@ the `test_output` folder will now contain the output of the command. A reference
 output for this command can be found in the `test_data/mavisp_web_server/` folder.
 The execution should complete in a few seconds.
 
+## Protein interactome
+
+The interactome is a protein-level resource shared by simple and ensemble mode.
+Place the PPI2PDB table at
+`<protein>/interactome/interactions/<UniProt accession>_aggregated.csv`.
+For an isoform, the filename may use the base or isoform accession. An optional
+`metadata.yaml` beside the table records Mentha and STRING provenance.
+
+MAVISp exports this resource separately for the **Interactome** page. See the
+[test data README](test_data/README.md#test-the-interactome-locally) for example
+inputs and commands.
+
 ## Local interaction structure sources
 
 Place results under `<local interaction module>/<method>/<interactor>/`.

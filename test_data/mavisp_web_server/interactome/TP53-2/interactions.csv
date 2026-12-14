@@ -1,0 +1,4 @@
+Target_Uniprot_AC,Target_protein,Interactor_UniProt_AC,Interactor,Mentha_score,String_score,PPI_Structure,PDBminer_complexes_structure,PDBminer_structure
+P04637,TP53,Q96PM5,RCHY1,1.0,0.999,,,
+P04637,TP53,Q00987,MDM2,1.0,0.999,1YCR;4HFZ,1YCR;4HFZ,1YCR;4HFZ
+P04637,TP53,Q09472,EP300,1.0,0.999,2K8F;2MZD;5XZC,2K8F;2MZD;5XZC,2K8F;2MZD;5XZC

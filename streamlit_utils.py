@@ -36,6 +36,18 @@ from dot_plot_v2 import get_clinvar_columns
 from lolliplot import process_input as process_input_for_lolliplot
 from lolliplot import plot as do_lolliplot
 
+INTERACTOME_COLUMN_LABELS = {
+    "Target_Uniprot_AC": "Target UniProt accession",
+    "Target_protein": "Target protein",
+    "Interactor_UniProt_AC": "Interactor UniProt accession",
+    "Interactor": "Interactor",
+    "Mentha_score": "Mentha score",
+    "String_score": "STRING score",
+    "PPI_Structure": "Interaction structures",
+    "PDBminer_complexes_structure": "PDBminer complex structures",
+    "PDBminer_structure": "PDBminer structures",
+}
+
 OLD_CLINVAR_COLUMNS = ("ClinVar Interpretation", "ClinVar Review Status")
 NEW_CLINVAR_CLASS_TYPE = "germline"
 POPEVE_COLUMNS = ("popEVE score", "popEVE status")
@@ -125,10 +137,9 @@ def find_database_files(dir):
             with zfs.open('dataset_info.csv') as fh:
                 df = pd.read_csv(fh)
                 df ['File name'] = f
-        except KeyError:
+        except (FileNotFoundError, KeyError):
             continue
 
-        print(f, current_db_name)
         if f == current_db_name:
             df['Date of run'] = f"{df.loc[0, 'Date of run']} (current)"
 
@@ -176,6 +187,15 @@ def add_affiliation_logo():
 
     with columns[1]:
         st.write("""<div style="width:100%;text-align:center;"><a href="https://www.dtu.dk" style="float:center"><img src="app/static/dtu_logo.png" width="60px"></img></a></div>""", unsafe_allow_html=True)
+
+
+def link_to_interactome(database_fs, protein):
+    """Offer navigation to the selected protein's interaction table."""
+    if (database_fs.exists("interactome/index.csv")
+            and database_fs.exists(f"interactome/{protein}/interactions.csv")
+            and st.button(f"Explore interaction partners for {protein}")):
+        st.session_state["requested_interactome_protein"] = protein
+        st.switch_page("pages/5_Interactome.py")
 
 @st.cache_data
 def load_dataset(_data_fs, protein, mode):

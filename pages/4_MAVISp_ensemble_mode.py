@@ -21,7 +21,6 @@ from streamlit_utils import *
 import py3Dmol
 from stmol import showmol
 import requests as rq
-from requests import HTTPError
 from matplotlib.backends.backend_pdf import PdfPages
 from io import BytesIO
 
@@ -84,6 +83,8 @@ protein = filtered_show_table.iloc[protein_row]['Protein']
 upac = filtered_show_table.iloc[protein_row]['Uniprot AC']
 
 st.write(f"Currently viewing: {protein}")
+link_to_interactome(database_fs, protein)
+
 
 this_dataset = load_dataset(database_fs, protein, mode)
 
@@ -370,20 +371,19 @@ with structure:
         this tab has been disabled""")
         disable_structure = True
 
-    # download model and stop if it can't be found
     if not disable_structure:
         try:
-            response = rq.get(f"https://alphafold.ebi.ac.uk/files/AF-{upac}-F1-model_v6.pdb")
+            response = rq.get(
+                f"https://alphafold.ebi.ac.uk/files/AF-{upac}-F1-model_v6.pdb",
+                timeout=(5, 15),
+            )
             response.raise_for_status()
-        except ConnectionError:
-            st.write("ERROR: Failed connecting to the AlphaFold Protein Structure Database")
-            st.stop()
-        except HTTPError:
-            st.write("ERROR: Could not fetch protein structure model from the AlphaFold Protein Structure Database")
-            st.stop()
-        else:
             model = response.text
+        except rq.exceptions.RequestException:
+            st.warning("The AlphaFold structure could not be downloaded. Try again later.")
+            disable_structure = True
 
+    if not disable_structure:
         # set up viewer
         viewer = py3Dmol.view(width=900, height=600)
         viewer.addModel(model, 'pdb')
